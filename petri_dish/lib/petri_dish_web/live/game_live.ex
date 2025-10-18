@@ -4,7 +4,7 @@ defmodule PetriDishWeb.GameLive do
   Handles rendering the game and user interactions.
   """
   use PetriDishWeb, :live_view
-  alias PetriDish.Game.Arena
+  alias PetriDish.Game.{Arena, Camera}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -28,52 +28,43 @@ defmodule PetriDishWeb.GameLive do
         |> assign(:blob_id, blob_id)
         |> assign(:blob, blob)
         |> assign(:game_state, Arena.get_state())
-        |> assign(:viewport, %{
-          center_x: blob.x,
-          center_y: blob.y,
+        |> assign(:viewport, Camera.create_viewport(blob.x, blob.y))
+
+      # Log initial viewport
+      IO.puts("Initial viewport: center_x=#{socket.assigns.viewport.center_x}, center_y=#{socket.assigns.viewport.center_y}")
+
+      # Return the updated socket
+      {:ok, socket}
+    else
+      # Return the default socket for non-connected mount
+      {:ok, assign(socket,
+        player_id: nil,
+        blob_id: nil,
+        blob: nil,
+        game_state: %{
+          arena_radius: 2000,
+          blobs: %{},
+          food: %{}
+        },
+        viewport: %{
+          center_x: 0,
+          center_y: 0,
           width: 1000,
           height: 600
-        })
+        }
+      )}
     end
-
-    {:ok, assign(socket,
-      player_id: nil,
-      blob_id: nil,
-      blob: nil,
-      game_state: %{
-        arena_radius: 2000,
-        blobs: %{},
-        food: %{}
-      },
-      viewport: %{
-        center_x: 0,
-        center_y: 0,
-        width: 1000,
-        height: 600
-      }
-    )}
   end
 
   @impl true
   def handle_event("mousemove", %{"offsetX" => x, "offsetY" => y}, socket) do
-    if socket.assigns.player_id do
-      # Convert screen coordinates to direction vector
+    if socket.assigns.player_id && socket.assigns.blob do
+      # Convert screen coordinates to world coordinates
       viewport = socket.assigns.viewport
-      center_x = viewport.width / 2
-      center_y = viewport.height / 2
+      {world_x, world_y} = Camera.screen_to_world(x, y, viewport)
 
-      # Calculate direction vector from center to mouse position
-      dx = x - center_x
-      dy = y - center_y
-
-      # Normalize the vector
-      magnitude = :math.sqrt(dx * dx + dy * dy)
-      direction =
-        if magnitude > 0 do
-          {dx / magnitude, dy / magnitude}
-        else
-          {0, 0}
-        end
+      # Calculate direction vector from blob to mouse position
+      direction = Camera.calculate_direction(socket.assigns.blob, world_x, world_y)
 
       # Update player direction
       Arena.update_player_direction(socket.assigns.player_id, direction)
@@ -107,12 +98,10 @@ defmodule PetriDishWeb.GameLive do
 
         if blob do
           # Update viewport to center on player blob
-          viewport = %{
-            center_x: blob.x,
-            center_y: blob.y,
-            width: socket.assigns.viewport.width,
-            height: socket.assigns.viewport.height
-          }
+          viewport = Camera.center_on_entity(socket.assigns.viewport, blob)
+
+          # Log viewport update for debugging
+          IO.puts("Viewport updated: center_x=#{viewport.center_x}, center_y=#{viewport.center_y}")
 
           socket
           |> assign(:blob, blob)
@@ -122,9 +111,18 @@ defmodule PetriDishWeb.GameLive do
           player_id = socket.assigns.player_id
           {blob_id, blob} = Arena.add_player(player_id)
 
+          # Create new viewport centered on the new blob
+          viewport = Camera.create_viewport(blob.x, blob.y,
+                                           socket.assigns.viewport.width,
+                                           socket.assigns.viewport.height)
+
+          # Log new viewport for debugging
+          IO.puts("New viewport created: center_x=#{viewport.center_x}, center_y=#{viewport.center_y}")
+
           socket
           |> assign(:blob_id, blob_id)
           |> assign(:blob, blob)
+          |> assign(:viewport, viewport)
         end
       else
         socket
@@ -144,18 +142,12 @@ defmodule PetriDishWeb.GameLive do
 
   # Convert game coordinates to screen coordinates
   defp to_screen_coords(x, y, viewport) do
-    screen_x = (x - viewport.center_x) + viewport.width / 2
-    screen_y = (y - viewport.center_y) + viewport.height / 2
-    {screen_x, screen_y}
+    Camera.world_to_screen(x, y, viewport)
   end
 
   # Check if an entity is visible in the viewport
   defp visible?(x, y, radius, viewport) do
-    {screen_x, screen_y} = to_screen_coords(x, y, viewport)
-
-    screen_x + radius >= 0 &&
-    screen_x - radius <= viewport.width &&
-    screen_y + radius >= 0 &&
-    screen_y - radius <= viewport.height
+    entity = %{x: x, y: y, radius: radius}
+    Camera.entity_visible?(entity, viewport)
   end
 end

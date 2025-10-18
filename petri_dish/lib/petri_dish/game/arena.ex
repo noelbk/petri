@@ -4,7 +4,7 @@ defmodule PetriDish.Game.Arena do
   Handles blob movement, collisions, and game loop.
   """
   use GenServer
-  alias PetriDish.Game.{Blob, Food, Physics}
+  alias PetriDish.Game.{Blob, Food, Physics, Camera}
 
   # Arena configuration
   @arena_radius 2000
@@ -255,10 +255,18 @@ defmodule PetriDish.Game.Arena do
     x = avoid_x * avoidance_weight + pursue_x * pursuit_weight
     y = avoid_y * avoidance_weight + pursue_y * pursuit_weight
 
+    # Get current direction
+    {current_dx, current_dy} = blob.direction
+
+    # Apply smoothing to reduce jitter
+    smoothing_factor = 0.8  # Higher values = more smoothing
+    smoothed_x = current_dx * smoothing_factor + x * (1 - smoothing_factor)
+    smoothed_y = current_dy * smoothing_factor + y * (1 - smoothing_factor)
+
     # Normalize the vector
-    magnitude = :math.sqrt(x * x + y * y)
+    magnitude = :math.sqrt(smoothed_x * smoothed_x + smoothed_y * smoothed_y)
     if magnitude > 0 do
-      {x / magnitude, y / magnitude}
+      {smoothed_x / magnitude, smoothed_y / magnitude}
     else
       # Random direction if no clear vector
       angle = :rand.uniform() * 2 * :math.pi()
@@ -281,7 +289,8 @@ defmodule PetriDish.Game.Arena do
         {acc_x, acc_y}
       else
         # Weight by inverse square of distance and size difference
-        weight = (other_blob.radius / blob.radius) / (distance * distance)
+        # Use a more gradual falloff to reduce jitter
+        weight = (other_blob.radius / blob.radius) / (distance + 50)
 
         # Normalize direction vector
         if distance > 0 do
@@ -312,7 +321,8 @@ defmodule PetriDish.Game.Arena do
         {acc_x, acc_y}
       else
         # Weight by inverse of distance and size ratio
-        weight = (blob.radius / (entity.radius + 1)) / distance
+        # Use a more gradual falloff to reduce jitter
+        weight = (blob.radius / (entity.radius + 1)) / (distance + 30)
 
         # Normalize direction vector
         if distance > 0 do
@@ -334,7 +344,7 @@ defmodule PetriDish.Game.Arena do
       {dx, dy} = blob.direction
 
       # Calculate speed based on blob size (bigger = slower)
-      adjusted_speed = blob.speed * (30 / blob.radius)
+      adjusted_speed = Camera.calculate_speed(blob.speed, blob.radius)
 
       # Update position
       new_x = blob.x + dx * adjusted_speed

@@ -3,16 +3,14 @@
 
 # Variables
 ELIXIR_IMAGE = elixir:1.14
-PHOENIX_VERSION = 1.7.7
 PROJECT_NAME = petri_dish
 DOCKER_RUN = docker run --rm -v $(PWD):/app -w /app
 
-.PHONY: help setup init start stop clean up down logs ps test
+.PHONY: help init start stop clean up down logs ps test test_all demo
 
 help:
 	@echo "Elixir Petri Dish Game - Makefile Commands"
 	@echo "----------------------------------------"
-	@echo "setup     - Create a new Phoenix project with LiveView"
 	@echo "init      - Initialize the project (install dependencies)"
 	@echo "start     - Start the Phoenix server using Docker Compose"
 	@echo "stop      - Stop the Phoenix server using Docker Compose"
@@ -21,12 +19,9 @@ help:
 	@echo "logs      - View logs from all services"
 	@echo "ps        - List running services"
 	@echo "test      - Run tests"
+	@echo "test_all  - Run all tests including LiveView tests"
+	@echo "demo      - Start server and open in browser"
 	@echo "clean     - Remove generated files"
-
-setup:
-	@echo "Creating new Phoenix project with LiveView..."
-	@$(DOCKER_RUN) $(ELIXIR_IMAGE) bash -c "mix local.hex --force && mix archive.install hex phx_new $(PHOENIX_VERSION) --force && mix phx.new $(PROJECT_NAME) --live"
-	@echo "Project created successfully!"
 
 init:
 	@echo "Installing dependencies..."

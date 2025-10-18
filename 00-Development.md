@@ -35,7 +35,8 @@ this project is in these high-level documents:
   * README.md - High level summary for github
   * 00-Development.md - High level goals, how to work together, design style
   * 01-Application.md - Description of the Application itself
-  * 02-Roadmap.md - Next steps to implement, what has been done so far.
+  * 02-Roadmap.md - Next steps to implement
+  * ChangeLog.md - Record of completed changes and improvements
   * 03-Design.md - System architecture and design decisions
   * 04-Usage.md - How to perform tasks like adding, removing nodes,
       debugging, plotting metrics

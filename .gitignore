@@ -1,0 +1,29 @@
+# Elixir build artifacts
+_build/
+deps/
+*.ez
+
+# Phoenix artifacts
+priv/static/assets/
+priv/static/cache_manifest.json
+
+# Node.js dependencies
+node_modules/
+assets/node_modules/
+
+# Logs
+*.log
+
+# Environment variables
+.env
+.env.*
+
+# macOS artifacts
+.DS_Store
+
+# Editor artifacts
+.elixir_ls/
+.vscode/
+.idea/
+*.swp
+*.swo

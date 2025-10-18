@@ -1,0 +1,53 @@
+<div id="game-container" class="game-container" phx-hook="GameHook"
+     data-game_state={Jason.encode!(@game_state)}
+     data-viewport={Jason.encode!(@viewport)}
+     data-blob_id={@blob_id}>
+  <canvas id="game-canvas" width="1000" height="600" phx-update="ignore"></canvas>
+  
+  <div class="game-info">
+    <div class="player-stats">
+      <p>Size: <%= if @blob, do: round(@blob.radius), else: 0 %></p>
+    </div>
+    
+    <div class="instructions">
+      <p>Move your blob with the mouse. Eat smaller blobs and food to grow.</p>
+      <p>Avoid larger blobs or they will eat you!</p>
+    </div>
+  </div>
+</div>
+
+<style>
+  .game-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 20px auto;
+    max-width: 1000px;
+  }
+  
+  #game-canvas {
+    border: 1px solid #333;
+    background-color: #f0f0f0;
+    cursor: crosshair;
+    width: 1000px;
+    height: 600px;
+  }
+  
+  .game-info {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    margin-top: 10px;
+  }
+  
+  .player-stats {
+    font-size: 18px;
+    font-weight: bold;
+  }
+  
+  .instructions {
+    text-align: right;
+    font-size: 14px;
+    color: #666;
+  }
+</style>

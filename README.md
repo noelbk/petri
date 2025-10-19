@@ -56,14 +56,19 @@ Players control circular blobs in a 2D petri dish arena. Bigger blobs eat smalle
 
 3. Initialize the project:
    ```
-   make init
+   make build
    ```
 
 ### Running the Game
 
 1. Start the application:
    ```
-   make up
+   make start
+   ```
+   
+   Or to start and open in browser:
+   ```
+   make demo
    ```
 
 2. Open your browser and navigate to [http://localhost:4000](http://localhost:4000)
@@ -76,7 +81,7 @@ Players control circular blobs in a 2D petri dish arena. Bigger blobs eat smalle
 
 6. Stop the application when done:
    ```
-   make down
+   make stop
    ```
 
 ### Testing
@@ -98,11 +103,9 @@ make test
 Run `make help` to see all available commands:
 
 - `make setup` - Create a new Phoenix project with LiveView
-- `make init` - Initialize the project (install dependencies)
+- `make build` - Initialize the project (install dependencies)
 - `make start` - Start the Phoenix server using Docker Compose
 - `make stop` - Stop the Phoenix server
-- `make up` - Start all services using Docker Compose
-- `make down` - Stop and remove all services
 - `make logs` - View logs from all services
 - `make ps` - List running services
 - `make test` - Run tests

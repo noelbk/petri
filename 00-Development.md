@@ -59,7 +59,7 @@ The metrics can be Grafana.
 
 All operations should be scripted, prefereably in a Makefile with targets like:
 
-  * make init - check for and install prerequisites
+  * make build - check for and install prerequisites
   * make start, stop - start and stop the main application
   * make scaleup, scaledown - add and remove nodes to a running application
   * make debug - start a debugging session in a running session

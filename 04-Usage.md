@@ -19,7 +19,7 @@ The application includes a Makefile with various commands to simplify operations
 
 ```bash
 cd app
-make init
+make build
 ```
 
 This command checks for prerequisites and uses an Elixir Docker container to install dependencies and compile the application.

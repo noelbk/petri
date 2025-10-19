@@ -1,6 +1,10 @@
 defmodule PetriDishWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :petri_dish
 
+  # Set a hardcoded secret_key_base for tests
+  # This is only used in test mode and is overridden by the config in other environments
+  @secret_key_base_for_tests "Yx9Hl5TzXYZ1234567890abcdefghijklmnopqrstuvwxyz1234567890TESTKEY1234567890abcdefghijklmnopqrstuvwxyz"
+
   # The session will be stored in the cookie and signed,
   # this means its contents can be read but not tampered with.
   # Set :encryption_salt if you would also like to encrypt it.
@@ -41,6 +45,19 @@ defmodule PetriDishWeb.Endpoint do
 
   plug Plug.MethodOverride
   plug Plug.Head
+  # Use a hardcoded secret_key_base in test mode
+  def init(_key, config) do
+    if config[:secret_key_base] && String.length(config[:secret_key_base]) >= 64 do
+      {:ok, config}
+    else
+      if Mix.env() == :test do
+        {:ok, Keyword.put(config, :secret_key_base, @secret_key_base_for_tests)}
+      else
+        {:ok, config}
+      end
+    end
+  end
+
   plug Plug.Session, @session_options
   plug PetriDishWeb.Router
 end

@@ -188,21 +188,36 @@ defmodule PetriDish.Game.ArenaTest do
     initial_radius = blob.radius
 
     # Create a new food item directly on top of the player blob
-    test_food_id = 999999  # Use a very high ID to avoid conflicts
+    # We'll use a reference to track the food item
+    food_x = blob.x
+    food_y = blob.y
+
+    # Create the food at the blob's position
     :sys.replace_state(arena, fn state ->
+      # Use the next available ID from the state
+      food_id = state.next_id
+
       food = %{
-        id: test_food_id,
-        x: blob.x,
-        y: blob.y,
+        id: food_id,
+        x: food_x,
+        y: food_y,
         radius: 10,
         color: "#00FF00"
       }
 
-      # Add the test food to the state and disable food respawning for this test
+      # Add the test food to the state
       %{state |
-        food: Map.put(state.food, test_food_id, food),
+        food: Map.put(state.food, food_id, food),
         next_id: state.next_id + 1
       }
+    end)
+
+    # Get the state after adding the food
+    state_before = Arena.get_state(arena)
+
+    # Find the food ID by position
+    test_food_id = Enum.find_value(state_before.food, fn {id, food} ->
+      if food.x == food_x and food.y == food_y, do: id, else: nil
     end)
 
     # Verify the food was added

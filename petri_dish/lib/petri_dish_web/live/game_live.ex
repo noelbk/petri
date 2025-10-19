@@ -6,16 +6,17 @@ defmodule PetriDishWeb.GameLive do
   use PetriDishWeb, :live_view
   alias PetriDish.Game.{Arena, Camera}
 
+  # Constants for analytics display
+  @update_interval 50 # ms
+
   @impl true
   def mount(_params, _session, socket) do
     if connected?(socket) do
       # Subscribe to arena updates
       PetriDish.PubSub.subscribe("arena")
 
-      # Start the arena if not already started
-      unless Process.whereis(Arena) do
-        {:ok, _pid} = Arena.start_link()
-      end
+      # The arena is already started by the application supervisor
+      # No need to start it here
 
       # Add player to arena
       player_id = generate_player_id()
@@ -30,9 +31,6 @@ defmodule PetriDishWeb.GameLive do
         |> assign(:game_state, Arena.get_state())
         |> assign(:viewport, Camera.create_viewport(blob.x, blob.y))
 
-      # Log initial viewport
-      IO.puts("Initial viewport: center_x=#{socket.assigns.viewport.center_x}, center_y=#{socket.assigns.viewport.center_y}")
-
       # Return the updated socket
       {:ok, socket}
     else
@@ -44,7 +42,18 @@ defmodule PetriDishWeb.GameLive do
         game_state: %{
           arena_radius: 2000,
           blobs: %{},
-          food: %{}
+          food: %{},
+          update_interval: @update_interval,
+          analytics: %{
+            blob_count: 0,
+            food_count: 0,
+            blob_sizes: %{},
+            blob_ages: %{},
+            consumption: %{
+              total_food_eaten: 0,
+              total_blobs_eaten: 0
+            }
+          }
         },
         viewport: %{
           center_x: 0,
@@ -100,9 +109,6 @@ defmodule PetriDishWeb.GameLive do
           # Update viewport to center on player blob
           viewport = Camera.center_on_entity(socket.assigns.viewport, blob)
 
-          # Log viewport update for debugging
-          IO.puts("Viewport updated: center_x=#{viewport.center_x}, center_y=#{viewport.center_y}")
-
           socket
           |> assign(:blob, blob)
           |> assign(:viewport, viewport)
@@ -115,9 +121,6 @@ defmodule PetriDishWeb.GameLive do
           viewport = Camera.create_viewport(blob.x, blob.y,
                                            socket.assigns.viewport.width,
                                            socket.assigns.viewport.height)
-
-          # Log new viewport for debugging
-          IO.puts("New viewport created: center_x=#{viewport.center_x}, center_y=#{viewport.center_y}")
 
           socket
           |> assign(:blob_id, blob_id)
@@ -149,5 +152,37 @@ defmodule PetriDishWeb.GameLive do
   defp visible?(x, y, radius, viewport) do
     entity = %{x: x, y: y, radius: radius}
     Camera.entity_visible?(entity, viewport)
+  end
+
+  # Format time from turns to a readable string
+  defp format_time(turns, update_interval \\ @update_interval) do
+    # Convert turns to seconds
+    seconds = (turns * update_interval) / 1000
+
+    cond do
+      seconds < 60 -> "#{round(seconds)}s"
+      seconds < 3600 ->
+        minutes = floor(seconds / 60)
+        remaining_seconds = round(seconds - minutes * 60)
+        "#{minutes}m #{remaining_seconds}s"
+      true ->
+        hours = floor(seconds / 3600)
+        remaining_minutes = floor((seconds - hours * 3600) / 60)
+        "#{hours}h #{remaining_minutes}m"
+    end
+  end
+
+  # Generate a color for size chart bars
+  defp size_to_color(size) do
+    # Smaller blobs are blue, larger are red
+    hue = max(0, 200 - size / 2)
+    "hsl(#{hue}, 80%, 50%)"
+  end
+
+  # Generate a color for age chart bars
+  defp age_to_color(age) do
+    # Younger blobs are green, older are purple
+    hue = min(300, 120 + age * 2)
+    "hsl(#{hue}, 80%, 50%)"
   end
 end

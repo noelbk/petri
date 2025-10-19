@@ -5,8 +5,9 @@ defmodule PetriDish.Application do
   @impl true
   def start(_type, _args) do
     children = [
-      # Start the Telemetry supervisor
+      # Start the Telemetry supervisors
       PetriDishWeb.Telemetry,
+      PetriDish.Telemetry,
       # Start the PubSub system
       {Phoenix.PubSub, name: PetriDish.PubSub},
       # Start the Endpoint (http/https)
@@ -18,6 +19,10 @@ defmodule PetriDish.Application do
     # See https://hexdocs.pm/elixir/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: PetriDish.Supervisor]
+
+    # Attach telemetry handlers for game metrics
+    PetriDish.Telemetry.attach_handlers()
+
     Supervisor.start_link(children, opts)
   end
 

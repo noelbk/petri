@@ -68,7 +68,23 @@ defmodule PetriDishWeb.Telemetry do
       summary("petri_dish.game.player.lifetime",
         unit: {:native, :millisecond},
         description: "How long a player blob survives"
-      )
+      ),
+
+      # Analytics Dashboard Metrics
+      counter("petri_dish.arena.blob_count.count",
+        description: "Number of blobs in the arena"),
+      counter("petri_dish.arena.food_count.count",
+        description: "Number of food items in the arena"),
+      counter("petri_dish.arena.consumption.food_eaten",
+        description: "Total number of food items eaten"),
+      counter("petri_dish.arena.consumption.blobs_eaten",
+        description: "Total number of blobs eaten"),
+
+      # Add metrics for blob age distribution
+      last_value("petri_dish.arena.blob_ages",
+        description: "Age distribution of blobs in seconds"),
+      last_value("petri_dish.arena.blob_sizes",
+        description: "Size distribution of blobs")
     ]
   end
 

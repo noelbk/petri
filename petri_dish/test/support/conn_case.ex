@@ -33,8 +33,8 @@ defmodule PetriDishWeb.ConnCase do
   end
 
   setup _tags do
-    # Get the secret key base from the endpoint configuration
-    secret_key_base = Application.get_env(:petri_dish, PetriDishWeb.Endpoint)[:secret_key_base]
+    # Use a hardcoded secret_key_base for tests that's at least 64 bytes
+    secret_key_base = "Yx9Hl5TzXYZ1234567890abcdefghijklmnopqrstuvwxyz1234567890TESTKEY1234567890abcdefghijklmnopqrstuvwxyz"
 
     conn = Phoenix.ConnTest.build_conn()
            |> Plug.Conn.put_req_header("accept", "text/html")

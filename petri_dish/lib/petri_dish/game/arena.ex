@@ -103,11 +103,7 @@ defmodule PetriDish.Game.Arena do
   @impl true
   def handle_call(:get_state, _from, state) do
     # Return a view of the state suitable for clients
-    client_state = %{
-      arena_radius: state.arena_radius,
-      blobs: state.blobs,
-      food: state.food
-    }
+    client_state = get_client_state(state)
     {:reply, client_state, state}
   end
 
@@ -170,17 +166,17 @@ defmodule PetriDish.Game.Arena do
   @impl true
   def handle_info(:tick, state) do
     # Update game state for this tick
-    state = update_game_state(state)
+    updated_state = update_game_state(state)
 
     # Schedule the next update (unless in manual-only mode)
-    if state.update_interval > 0 do
-      schedule_update(state.update_interval)
+    if updated_state.update_interval > 0 do
+      schedule_update(updated_state.update_interval)
     end
 
     # Broadcast the updated state to clients
-    broadcast_state(state)
+    broadcast_state(updated_state)
 
-    {:noreply, state}
+    {:noreply, updated_state}
   end
 
   # Private functions
@@ -195,7 +191,11 @@ defmodule PetriDish.Game.Arena do
       radius: 30,
       direction: {0, 0},
       speed: 5,
-      color: random_color()
+      color: random_color(),
+      # Add tracking for analytics
+      turns_alive: 0,
+      food_eaten: 0,
+      blobs_eaten: 0
     }
     {blob_id, blob}
   end
@@ -235,12 +235,31 @@ defmodule PetriDish.Game.Arena do
   end
 
   defp update_game_state(state) do
-    state
+    # Increment turn counter for all blobs
+    state_with_incremented_turns = increment_blob_turns(state)
+
+    # Execute the game update cycle
+    updated_state = state_with_incremented_turns
     |> update_ai_directions()
     |> move_blobs()
     |> check_collisions()
     |> shrink_blobs()
     |> respawn_food()
+    |> emit_metrics()
+
+    # Return the updated state
+    updated_state
+  end
+
+  # Increment the turns_alive counter for all blobs
+  defp increment_blob_turns(state) do
+    updated_blobs = Enum.map(state.blobs, fn {blob_id, blob} ->
+      updated_blob = Map.update(blob, :turns_alive, 0, &(&1 + 1))
+      {blob_id, updated_blob}
+    end)
+    |> Enum.into(%{})
+
+    %{state | blobs: updated_blobs}
   end
 
   defp update_ai_directions(state) do
@@ -479,8 +498,11 @@ defmodule PetriDish.Game.Arena do
     new_area = predator_area + prey_area
     new_radius = :math.sqrt(new_area / :math.pi())
 
-    # Update predator blob
-    updated_predator = %{predator | radius: new_radius}
+    # Update predator blob with new radius and increment blobs_eaten counter
+    updated_predator = %{predator |
+      radius: new_radius,
+      blobs_eaten: predator.blobs_eaten + 1
+    }
 
     # Remove prey blob
     updated_blobs = state.blobs
@@ -550,8 +572,11 @@ defmodule PetriDish.Game.Arena do
     new_area = blob_area + food_area
     new_radius = :math.sqrt(new_area / :math.pi())
 
-    # Update blob
-    updated_blob = %{blob | radius: new_radius}
+    # Update blob and increment food_eaten counter
+    updated_blob = %{blob |
+      radius: new_radius,
+      food_eaten: blob.food_eaten + 1
+    }
     updated_blobs = Map.put(state.blobs, blob_id, updated_blob)
 
     # Remove food
@@ -615,8 +640,82 @@ defmodule PetriDish.Game.Arena do
     %{
       arena_radius: state.arena_radius,
       blobs: state.blobs,
-      food: state.food
+      food: state.food,
+      # Add analytics data
+      analytics: get_analytics_data(state)
     }
+  end
+
+  # Calculate analytics data for the client
+  defp get_analytics_data(state) do
+    %{
+      blob_count: map_size(state.blobs),
+      food_count: map_size(state.food),
+      blob_sizes: calculate_blob_sizes(state.blobs),
+      blob_ages: calculate_blob_ages(state.blobs, state.update_interval),
+      consumption: calculate_consumption_stats(state.blobs)
+    }
+  end
+
+  # Calculate blob size distribution
+  defp calculate_blob_sizes(blobs) do
+    Enum.reduce(blobs, %{}, fn {_id, blob}, acc ->
+      size_category = trunc(blob.radius / 10) * 10
+      Map.update(acc, size_category, 1, &(&1 + 1))
+    end)
+  end
+
+  # Calculate blob age distribution (in seconds)
+  defp calculate_blob_ages(blobs, update_interval) do
+    # Convert turns to seconds based on update_interval (in ms)
+    seconds_per_turn = update_interval / 1000
+
+    Enum.reduce(blobs, %{}, fn {_id, blob}, acc ->
+      age_in_seconds = blob.turns_alive * seconds_per_turn
+      age_category = trunc(age_in_seconds / 5) * 5  # Group by 5-second intervals
+      Map.update(acc, age_category, 1, &(&1 + 1))
+    end)
+  end
+
+  # Calculate consumption statistics
+  defp calculate_consumption_stats(blobs) do
+    Enum.reduce(blobs, %{total_food_eaten: 0, total_blobs_eaten: 0}, fn {_id, blob}, acc ->
+      %{
+        total_food_eaten: acc.total_food_eaten + blob.food_eaten,
+        total_blobs_eaten: acc.total_blobs_eaten + blob.blobs_eaten
+      }
+    end)
+  end
+
+  # Emit metrics for telemetry
+  defp emit_metrics(state) do
+    # Emit blob count metric
+    :telemetry.execute(
+      [:petri_dish, :arena, :blob_count],
+      %{count: map_size(state.blobs)},
+      %{arena_id: self()}
+    )
+
+    # Emit food count metric
+    :telemetry.execute(
+      [:petri_dish, :arena, :food_count],
+      %{count: map_size(state.food)},
+      %{arena_id: self()}
+    )
+
+    # Emit consumption metrics
+    consumption = calculate_consumption_stats(state.blobs)
+    :telemetry.execute(
+      [:petri_dish, :arena, :consumption],
+      %{
+        food_eaten: consumption.total_food_eaten,
+        blobs_eaten: consumption.total_blobs_eaten
+      },
+      %{arena_id: self()}
+    )
+
+    # Return the state unchanged
+    state
   end
 
   defp random_color do

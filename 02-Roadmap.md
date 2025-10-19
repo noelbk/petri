@@ -2,16 +2,58 @@
 
 ## Next Steps
 
- * 3d arena: Server sends arena state each turn, browser renders
-   with WebGL.  Make the arena a sphere instead of a plane.  blobs are
-   circular ellipsoids like water drops.
+### Core Elixir Features (High Priority)
 
- * log analytics: display a side panel with Grafana logs and graphs
-   in real time.  It should display:
-    * number of blobs
-    * blob size
-    * blog age (longevity)
-    * number of blobs/food eaten
+* **Distributed Actor Architecture**
+  * Implement multiple independent arenas of varying sizes
+  * Make each arena and blob a separate process
+  * Allow players to choose which arena to join
+  * Add registry for managing multiple arenas
+
+* **Scaling Capabilities**
+  * Add functionality to scale up/down by adding/removing nodes
+  * Implement arena migration between nodes
+  * Create Makefile targets for scaling operations
+
+* **Zero Downtime Upgrades**
+  * Implement hot code reloading mechanisms
+  * Add demonstration capabilities for upgrading while the game runs
+
+### Game Enhancements (Medium Priority)
+
+* **3D Arena**
+  * Server sends arena state each turn, browser renders with WebGL
+  * Make the arena a sphere instead of a plane
+  * Render blobs as circular ellipsoids like water drops
+  * Update collision detection for spherical geometry
+
+* **Enhanced Debugging Capabilities**
+  * Add runtime debugging tools
+  * Implement a debug console or interface
+
+### Testing Improvements (Immediate)
+
+* **Metrics Testing**
+  * Add unit tests for telemetry module
+  * Add unit tests for metrics controller
+  * Test metrics collection and reporting
+
+* **Grafana Integration Testing**
+  * Add functional tests for Grafana dashboard
+  * Test Prometheus data collection
+  * Verify metrics visualization
+
+## Completed Features
+
+* ✅ **Log Analytics Dashboard**
+  * Display a side panel with Grafana logs and graphs in real time
+  * Show number of blobs and food
+  * Track blob size distribution
+  * Monitor blob age (longevity)
+  * Count number of blobs/food eaten
+  * Per-blob metrics for food eaten, blobs eaten, and age
+  * Grafana dashboard with multiple panels
+  * Prometheus integration for metrics collection
 
 ## Project Overview
 

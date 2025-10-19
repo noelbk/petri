@@ -2,6 +2,14 @@ defmodule PetriDishWeb.GameLiveTest do
   use PetriDishWeb.ConnCase, async: true
   import Phoenix.LiveViewTest
 
+  # Set up a long enough secret_key_base for the tests
+  setup %{conn: conn} do
+    secret_key_base = "Yx9Hl5TzXYZ1234567890abcdefghijklmnopqrstuvwxyz1234567890TESTKEY1234567890abcdefghijklmnopqrstuvwxyz"
+    conn = conn
+           |> Map.put(:secret_key_base, secret_key_base)
+    {:ok, conn: conn}
+  end
+
   test "disconnected and connected render", %{conn: conn} do
     # Test initial render
     {:ok, page_live, disconnected_html} = live(conn, "/")
@@ -54,7 +62,7 @@ defmodule PetriDishWeb.GameLiveTest do
     # is what actually captures and sends the event, but we can at least
     # verify the LiveView handles the event without errors
     assert page_live
-           |> element("#game-canvas")
+           |> element("#game-container")
            |> render_hook("mousemove", %{"offsetX" => 100, "offsetY" => 100})
 
     # The test passes if no error is raised

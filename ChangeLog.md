@@ -2,6 +2,29 @@
 
 ## 2025-10-19 (Latest)
 
+- Fixed and enhanced Log Analytics Dashboard feature
+  - Fixed game freezing issue by removing redundant Arena startup code
+  - Fixed Prometheus data collection for blob and food count metrics
+  - Added per-blob metrics for food eaten, blobs eaten, age, and size
+  - Updated Grafana dashboard with new panels for per-blob metrics
+  - Reduced console noise by only logging metrics when values change
+  - Fixed arithmetic error in format_time function
+  - Enhanced metrics controller to properly access analytics data
+  - Improved telemetry handlers to cache previous values
+  - Updated roadmap with detailed next steps and testing requirements
+
+- Implemented Log Analytics Dashboard feature
+  - Enhanced blob data structure to track age (in turns), food eaten, and blobs eaten
+  - Added telemetry for metrics collection and reporting
+  - Set up Grafana and Prometheus in Docker for advanced analytics
+  - Created UI components for the side panel to display real-time analytics
+  - Added charts for blob size and age distribution
+  - Implemented color-coded visualizations for analytics data
+  - Added link to full Grafana dashboard for detailed metrics
+  - Improved player stats display with age and consumption metrics
+  - Updated Makefile to start and manage all services (Phoenix, Prometheus, Grafana)
+  - Enhanced demo command to open both game and Grafana dashboard
+
 - Implemented Turn Mechanics feature
   - Added configurable update_interval to Arena GenServer
   - Created update_tick function for manual update triggering

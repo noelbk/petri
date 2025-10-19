@@ -3,9 +3,9 @@ defmodule PetriDish.Game.ArenaTest do
   alias PetriDish.Game.Arena
 
   setup do
-    # Start a test Arena with a unique name for each test
+    # Start a test Arena with a unique name and manual-only mode (update_interval: 0)
     arena_name = :"Arena#{:erlang.unique_integer([:positive])}"
-    {:ok, pid} = Arena.start_link(name: arena_name)
+    {:ok, pid} = Arena.start_link(name: arena_name, update_interval: 0)
     %{arena: arena_name, pid: pid}
   end
 
@@ -54,19 +54,54 @@ defmodule PetriDish.Game.ArenaTest do
     new_direction = {0.5, -0.5}
     Arena.update_player_direction(arena, player_id, new_direction)
 
-    # Wait a bit for the update to be processed
-    :timer.sleep(50)
-
-    # Check that the direction was updated (direction might be normalized)
+    # Check that the direction was updated immediately (no tick needed)
     state = Arena.get_state(arena)
-    {dx, dy} = state.blobs[blob_id].direction
-    {new_dx, new_dy} = new_direction
-    assert dx != 0 or dy != 0  # Direction should no longer be {0, 0}
-    assert dx * new_dx > 0  # Same sign in x direction
-    assert dy * new_dy > 0  # Same sign in y direction
+    assert state.blobs[blob_id].direction == new_direction
   end
 
-  test "blob movement", %{arena: arena} do
+  test "direction updates are immediate but movement only happens during ticks", %{arena: arena} do
+    # Add a player
+    player_id = "test_player"
+    {blob_id, _blob} = Arena.add_player(arena, player_id)
+
+    # Force the blob to a specific position and direction
+    :sys.replace_state(arena, fn state ->
+      blob = Map.get(state.blobs, blob_id)
+      # Place the blob at the center and set a specific speed
+      updated_blob = %{blob |
+        x: 0,
+        y: 0,
+        direction: {0, 0},
+        speed: 10  # Ensure speed is high enough to see movement
+      }
+      %{state | blobs: Map.put(state.blobs, blob_id, updated_blob)}
+    end)
+
+    # Get the initial position
+    state = Arena.get_state(arena)
+    initial_x = state.blobs[blob_id].x
+    initial_y = state.blobs[blob_id].y
+
+    # Set a direction - explicitly move right
+    direction = {1.0, 0.0}
+    Arena.update_player_direction(arena, player_id, direction)
+
+    # Verify direction was updated but position hasn't changed
+    state = Arena.get_state(arena)
+    assert state.blobs[blob_id].direction == direction
+    assert state.blobs[blob_id].x == initial_x
+    assert state.blobs[blob_id].y == initial_y
+
+    # Trigger an update tick manually
+    Arena.update_tick(arena)
+
+    # Check that the blob moved after the update tick
+    state = Arena.get_state(arena)
+    assert state.blobs[blob_id].x > initial_x, "Blob should have moved right"
+    assert state.blobs[blob_id].y == initial_y, "Blob should not have moved vertically"
+  end
+
+  test "blob movement with multiple ticks", %{arena: arena} do
     # Add a player
     player_id = "test_player"
     {blob_id, _blob} = Arena.add_player(arena, player_id)
@@ -75,17 +110,18 @@ defmodule PetriDish.Game.ArenaTest do
     direction = {1, 0}  # Move right
     Arena.update_player_direction(arena, player_id, direction)
 
-    # Get the initial position after setting the direction
-    :timer.sleep(50)  # Wait for the direction update to be processed
+    # Get the initial position
     state = Arena.get_state(arena)
     initial_x = state.blobs[blob_id].x
 
-    # Wait for a few ticks
-    :timer.sleep(200)
+    # Trigger multiple update ticks
+    Arena.update_tick(arena)
+    Arena.update_tick(arena)
+    Arena.update_tick(arena)
 
-    # Check that the blob moved
+    # Check that the blob moved further with multiple ticks
     state = Arena.get_state(arena)
-    assert state.blobs[blob_id].x > initial_x
+    assert state.blobs[blob_id].x > initial_x + 10  # Should have moved significantly
   end
 
   test "blob collision and eating", %{arena: arena} do
@@ -109,7 +145,7 @@ defmodule PetriDish.Game.ArenaTest do
       blob1 = %{blob1 | radius: big_radius}
       blobs = Map.put(blobs, blob1_id, blob1)
 
-      # Update blob2 to be small
+      # Update blob2 to be small and close enough to collide
       blob2 = Map.get(blobs, blob2_id)
       blob2 = %{blob2 | radius: small_radius, x: blob1.x + 50, y: blob1.y}
       blobs = Map.put(blobs, blob2_id, blob2)
@@ -117,8 +153,13 @@ defmodule PetriDish.Game.ArenaTest do
       %{state | blobs: blobs}
     end)
 
-    # Wait for collision detection
-    :timer.sleep(200)
+    # Check both blobs exist before tick
+    state = Arena.get_state(arena)
+    assert Map.has_key?(state.blobs, blob1_id)
+    assert Map.has_key?(state.blobs, blob2_id)
+
+    # Trigger a tick manually
+    Arena.update_tick(arena)
 
     # Check that blob2 was eaten
     state = Arena.get_state(arena)
@@ -131,36 +172,51 @@ defmodule PetriDish.Game.ArenaTest do
   test "blob eats food", %{arena: arena} do
     # Add a player
     player_id = "test_player"
-    {_blob_id, blob} = Arena.add_player(arena, player_id)
+    {blob_id, _blob} = Arena.add_player(arena, player_id)
 
-    # Get the initial state
-    initial_state = Arena.get_state(arena)
-    initial_food_count = map_size(initial_state.food)
+    # Make the blob bigger to ensure it can eat food
+    big_radius = 50
+    :sys.replace_state(arena, fn state ->
+      blob = Map.get(state.blobs, blob_id)
+      updated_blob = %{blob | radius: big_radius}
+      %{state | blobs: Map.put(state.blobs, blob_id, updated_blob)}
+    end)
+
+    # Get the updated blob
+    state = Arena.get_state(arena)
+    blob = state.blobs[blob_id]
+    initial_radius = blob.radius
 
     # Create a new food item directly on top of the player blob
+    test_food_id = 999999  # Use a very high ID to avoid conflicts
     :sys.replace_state(arena, fn state ->
-      # Create a new food item
-      food_id = state.next_id
       food = %{
-        id: food_id,
+        id: test_food_id,
         x: blob.x,
         y: blob.y,
         radius: 10,
         color: "#00FF00"
       }
 
-      # Add the food to the state
+      # Add the test food to the state and disable food respawning for this test
       %{state |
-        food: Map.put(state.food, food_id, food),
+        food: Map.put(state.food, test_food_id, food),
         next_id: state.next_id + 1
       }
     end)
 
-    # Wait for collision detection
-    :timer.sleep(500)
+    # Verify the food was added
+    state_before = Arena.get_state(arena)
+    assert Map.has_key?(state_before.food, test_food_id), "Test food should be in the arena"
 
-    # Check that the food was eaten (removed from the state)
-    state = Arena.get_state(arena)
-    assert map_size(state.food) <= initial_food_count
+    # Trigger a tick manually
+    Arena.update_tick(arena)
+
+    # Check that the specific food we placed was eaten
+    state_after = Arena.get_state(arena)
+    refute Map.has_key?(state_after.food, test_food_id), "The test food should be eaten"
+
+    # Check that the blob grew
+    assert state_after.blobs[blob_id].radius > initial_radius, "Blob should grow after eating food"
   end
 end

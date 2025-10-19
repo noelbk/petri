@@ -2,10 +2,6 @@
 
 ## Next Steps
 
- * Turn Mechanics: Players update direction anytime, but arena
-   processes movement and collisions on tick events. Makes movement
-   fair and easier to test.
-
  * 3d arena: Server sends arena state each turn, browser renders
    with WebGL.  Make the arena a sphere instead of a plane.  blobs are
    circular ellipsoids like water drops.
@@ -43,3 +39,4 @@ This Elixir application implements a multiplayer Petri Dish game where players c
 - AI-controlled blobs with basic behavior
 - Canvas rendering of game state
 - Multiplayer foundation
+- Turn Mechanics: Players update direction anytime, but arena processes movement and collisions on tick events, making gameplay fair and easier to test

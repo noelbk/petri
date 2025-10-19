@@ -1,6 +1,18 @@
 # Petri Dish Game ChangeLog
 
-## 2025-10-18 (Latest)
+## 2025-10-19 (Latest)
+
+- Implemented Turn Mechanics feature
+  - Added configurable update_interval to Arena GenServer
+  - Created update_tick function for manual update triggering
+  - Modified schedule_tick to schedule_update
+  - Ensured direction updates are immediate while movement only happens during ticks
+  - Updated tests to verify the new behavior
+  - Fixed edge cases in collision detection timing
+  - Added comprehensive tests for turn-based mechanics
+  - Improved test robustness for blob-food interactions
+
+## 2025-10-18
 
 - Renamed Makefile commands for better clarity:
   - Renamed `make init` to `make build`

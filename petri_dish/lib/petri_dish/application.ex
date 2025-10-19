@@ -11,8 +11,8 @@ defmodule PetriDish.Application do
       {Phoenix.PubSub, name: PetriDish.PubSub},
       # Start the Endpoint (http/https)
       PetriDishWeb.Endpoint,
-      # Start the Arena GenServer
-      {PetriDish.Game.Arena, []}
+      # Start the Arena GenServer with 50ms update interval
+      {PetriDish.Game.Arena, [update_interval: 50]}
     ]
 
     # See https://hexdocs.pm/elixir/Supervisor.html

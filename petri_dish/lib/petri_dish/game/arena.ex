@@ -2,13 +2,22 @@ defmodule PetriDish.Game.Arena do
   @moduledoc """
   Arena GenServer that manages the game state for a single petri dish.
   Handles blob movement, collisions, and game loop.
+
+  The arena uses a turn-based mechanic:
+  - Players can update their direction at any time
+  - Actual movement and collision processing happens only during update ticks
+  - Each update tick processes movement for all blobs, then checks for collisions
+
+  Configuration options:
+  - update_interval: Time in milliseconds between automatic updates. Default: 50ms.
+                    A value of 0 means manual-only mode where updates only occur
+                    when update_tick/1 is explicitly called.
   """
   use GenServer
-  alias PetriDish.Game.{Blob, Food, Physics, Camera}
+  alias PetriDish.Game.Camera
 
   # Arena configuration
   @arena_radius 2000
-  @tick_interval 50 # milliseconds
 
   # Client API
 
@@ -43,15 +52,29 @@ defmodule PetriDish.Game.Arena do
 
   @doc """
   Updates the player's movement direction.
+  Note: This only updates the direction. The actual movement will be processed
+  during the next update tick.
   """
   def update_player_direction(pid \\ __MODULE__, player_id, direction) do
     GenServer.cast(pid, {:update_player_direction, player_id, direction})
+  end
+
+  @doc """
+  Triggers a single game update tick manually.
+  This processes one complete update cycle including movement and collisions.
+  Useful for testing and for arenas started with update_interval: 0.
+  """
+  def update_tick(pid \\ __MODULE__) do
+    GenServer.call(pid, :update_tick)
   end
 
   # Server Callbacks
 
   @impl true
   def init(opts) do
+    # Get configuration options
+    update_interval = Keyword.get(opts, :update_interval, 50)
+
     # Initialize arena state
     state = %{
       arena_radius: @arena_radius,
@@ -59,7 +82,8 @@ defmodule PetriDish.Game.Arena do
       food: %{},   # Map of food_id => food_state
       players: %{}, # Map of player_id => blob_id
       ai_blobs: [], # List of AI-controlled blob IDs
-      next_id: 1    # Next available ID for blobs and food
+      next_id: 1,   # Next available ID for blobs and food
+      update_interval: update_interval  # Store the update interval in state
     }
 
     # Initialize food
@@ -68,8 +92,10 @@ defmodule PetriDish.Game.Arena do
     # Initialize AI blobs
     state = spawn_initial_ai_blobs(state)
 
-    # Start the game loop
-    schedule_tick()
+    # Start the game loop (if not in manual-only mode)
+    if state.update_interval > 0 do
+      schedule_update(state.update_interval)
+    end
 
     {:ok, state}
   end
@@ -115,6 +141,17 @@ defmodule PetriDish.Game.Arena do
   end
 
   @impl true
+  def handle_call(:update_tick, _from, state) do
+    # Process a single tick
+    updated_state = update_game_state(state)
+
+    # Broadcast the updated state
+    broadcast_state(updated_state)
+
+    {:reply, :ok, updated_state}
+  end
+
+  @impl true
   def handle_cast({:update_player_direction, player_id, direction}, state) do
     # Get the player's blob ID
     blob_id = Map.get(state.players, player_id)
@@ -135,8 +172,10 @@ defmodule PetriDish.Game.Arena do
     # Update game state for this tick
     state = update_game_state(state)
 
-    # Schedule the next tick
-    schedule_tick()
+    # Schedule the next update (unless in manual-only mode)
+    if state.update_interval > 0 do
+      schedule_update(state.update_interval)
+    end
 
     # Broadcast the updated state to clients
     broadcast_state(state)
@@ -561,8 +600,8 @@ defmodule PetriDish.Game.Arena do
     end
   end
 
-  defp schedule_tick do
-    Process.send_after(self(), :tick, @tick_interval)
+  defp schedule_update(interval) do
+    Process.send_after(self(), :tick, interval)
   end
 
   defp broadcast_state(state) do

@@ -6,7 +6,7 @@ ELIXIR_IMAGE = elixir:1.14
 PROJECT_NAME = petri_dish
 DOCKER_RUN = docker run --rm -v $(PWD):/app -w /app
 
-.PHONY: help build start stop clean logs ps test test_all test_integration demo
+.PHONY: help build start stop clean logs ps test test_all §test_integration demo
 
 help:
 	@echo "Elixir Petri Dish Game - Makefile Commands"

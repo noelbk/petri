@@ -19,6 +19,10 @@ defmodule PetriDish.Game.Arena do
   # Arena configuration
   @arena_radius 2000
 
+  # Constants for angular coordinate system
+  @degrees_to_radians :math.pi / 180
+  @radians_to_degrees 180 / :math.pi
+
   # Client API
 
   @doc """
@@ -182,15 +186,15 @@ defmodule PetriDish.Game.Arena do
   # Private functions
 
   defp create_blob(state) do
-    # Create a new blob with random position
+    # Create a new blob with random position in angular coordinates
     blob_id = state.next_id
     blob = %{
       id: blob_id,
-      x: :rand.uniform(state.arena_radius * 2) - state.arena_radius,
-      y: :rand.uniform(state.arena_radius * 2) - state.arena_radius,
-      radius: 30,
-      direction: {0, 0},
-      speed: 5,
+      latitude: :rand.uniform(180) - 90,  # Random latitude between -90 and 90 degrees
+      longitude: :rand.uniform(360) - 180, # Random longitude between -180 and 180 degrees
+      size: 30,                           # Visual size and collision radius
+      direction: {0, 0},                  # Direction as {d_lat, d_lon} in degrees
+      speed: 0.5,                         # Movement speed (0.5 degrees per second)
       color: random_color(),
       # Add tracking for analytics
       turns_alive: 0,
@@ -211,13 +215,13 @@ defmodule PetriDish.Game.Arena do
   end
 
   defp create_food(state) do
-    # Create a new food blob with random position
+    # Create a new food blob with random position in angular coordinates
     food_id = state.next_id
     food = %{
       id: food_id,
-      x: :rand.uniform(state.arena_radius * 2) - state.arena_radius,
-      y: :rand.uniform(state.arena_radius * 2) - state.arena_radius,
-      radius: 10,
+      latitude: :rand.uniform(180) - 90,  # Random latitude between -90 and 90 degrees
+      longitude: :rand.uniform(360) - 180, # Random longitude between -180 and 180 degrees
+      size: 10,                           # Visual size and collision radius
       color: "#00FF00" # Green
     }
     {food_id, food}
@@ -284,14 +288,14 @@ defmodule PetriDish.Game.Arena do
   defp calculate_ai_direction(blob, state) do
     # Find nearest bigger blob to avoid
     bigger_blobs = Enum.filter(state.blobs, fn {_id, other_blob} ->
-      other_blob.id != blob.id && other_blob.radius > blob.radius
+      other_blob.id != blob.id && other_blob.size > blob.size
     end)
 
     # Find nearest smaller blob or food to pursue
     smaller_entities =
       # Smaller blobs
       Enum.filter(state.blobs, fn {_id, other_blob} ->
-        other_blob.id != blob.id && other_blob.radius < blob.radius
+        other_blob.id != blob.id && other_blob.size < blob.size
       end)
       # Food
       |> Enum.concat(Enum.map(state.food, fn {id, food} -> {id, food} end))
@@ -303,116 +307,139 @@ defmodule PetriDish.Game.Arena do
     pursuit_vector = calculate_pursuit_vector(blob, smaller_entities)
 
     # Combine vectors with weights
-    {avoid_x, avoid_y} = avoidance_vector
-    {pursue_x, pursue_y} = pursuit_vector
+    {avoid_lat, avoid_lon} = avoidance_vector
+    {pursue_lat, pursue_lon} = pursuit_vector
 
     # Prioritize avoidance over pursuit
     avoidance_weight = 1.5
     pursuit_weight = 1.0
 
-    x = avoid_x * avoidance_weight + pursue_x * pursuit_weight
-    y = avoid_y * avoidance_weight + pursue_y * pursuit_weight
+    d_lat = avoid_lat * avoidance_weight + pursue_lat * pursuit_weight
+    d_lon = avoid_lon * avoidance_weight + pursue_lon * pursuit_weight
 
     # Get current direction
-    {current_dx, current_dy} = blob.direction
+    {current_d_lat, current_d_lon} = blob.direction
 
     # Apply smoothing to reduce jitter
     smoothing_factor = 0.8  # Higher values = more smoothing
-    smoothed_x = current_dx * smoothing_factor + x * (1 - smoothing_factor)
-    smoothed_y = current_dy * smoothing_factor + y * (1 - smoothing_factor)
+    smoothed_lat = current_d_lat * smoothing_factor + d_lat * (1 - smoothing_factor)
+    smoothed_lon = current_d_lon * smoothing_factor + d_lon * (1 - smoothing_factor)
 
     # Normalize the vector
-    magnitude = :math.sqrt(smoothed_x * smoothed_x + smoothed_y * smoothed_y)
+    magnitude = :math.sqrt(smoothed_lat * smoothed_lat + smoothed_lon * smoothed_lon)
     if magnitude > 0 do
-      {smoothed_x / magnitude, smoothed_y / magnitude}
+      {smoothed_lat / magnitude, smoothed_lon / magnitude}
     else
       # Random direction if no clear vector
-      angle = :rand.uniform() * 2 * :math.pi()
-      {:math.cos(angle), :math.sin(angle)}
+      angle = :rand.uniform() * 360  # Random angle in degrees
+      {
+        :math.sin(deg_to_rad(angle)),  # Change in latitude
+        :math.cos(deg_to_rad(angle))   # Change in longitude
+      }
     end
   end
 
   defp calculate_avoidance_vector(blob, bigger_blobs) do
-    # Calculate vector away from bigger blobs
-    Enum.reduce(bigger_blobs, {0, 0}, fn {_id, other_blob}, {acc_x, acc_y} ->
-      # Vector from other blob to this blob
-      dx = blob.x - other_blob.x
-      dy = blob.y - other_blob.y
+    # Calculate vector away from bigger blobs in angular coordinates
+    Enum.reduce(bigger_blobs, {0, 0}, fn {_id, other_blob}, {acc_lat, acc_lon} ->
+      # Calculate angular displacement
+      d_lat = blob.latitude - other_blob.latitude
+      d_lon = blob.longitude - other_blob.longitude
 
-      # Distance between blobs
-      distance = :math.sqrt(dx * dx + dy * dy)
+      # Handle longitude wrap-around
+      d_lon = cond do
+        d_lon > 180 -> d_lon - 360
+        d_lon < -180 -> d_lon + 360
+        true -> d_lon
+      end
+
+      # Calculate great-circle distance
+      distance = great_circle_distance(blob.latitude, blob.longitude,
+                                      other_blob.latitude, other_blob.longitude)
 
       # Skip if too far away
       if distance > 300 do
-        {acc_x, acc_y}
+        {acc_lat, acc_lon}
       else
         # Weight by inverse square of distance and size difference
         # Use a more gradual falloff to reduce jitter
-        weight = (other_blob.radius / blob.radius) / (distance + 50)
+        weight = (other_blob.size / blob.size) / (distance + 50)
 
         # Normalize direction vector
-        if distance > 0 do
-          nx = dx / distance
-          ny = dy / distance
+        magnitude = :math.sqrt(d_lat * d_lat + d_lon * d_lon)
+        if magnitude > 0 do
+          norm_d_lat = d_lat / magnitude
+          norm_d_lon = d_lon / magnitude
 
           # Add weighted vector to accumulator
-          {acc_x + nx * weight, acc_y + ny * weight}
+          {acc_lat + norm_d_lat * weight, acc_lon + norm_d_lon * weight}
         else
-          {acc_x, acc_y}
+          {acc_lat, acc_lon}
         end
       end
     end)
   end
 
   defp calculate_pursuit_vector(blob, smaller_entities) do
-    # Calculate vector toward smaller blobs and food
-    Enum.reduce(smaller_entities, {0, 0}, fn {_id, entity}, {acc_x, acc_y} ->
-      # Vector from this blob to other entity
-      dx = entity.x - blob.x
-      dy = entity.y - blob.y
+    # Calculate vector toward smaller blobs and food in angular coordinates
+    Enum.reduce(smaller_entities, {0, 0}, fn {_id, entity}, {acc_lat, acc_lon} ->
+      # Calculate angular displacement
+      d_lat = entity.latitude - blob.latitude
+      d_lon = entity.longitude - blob.longitude
 
-      # Distance between entities
-      distance = :math.sqrt(dx * dx + dy * dy)
+      # Handle longitude wrap-around
+      d_lon = cond do
+        d_lon > 180 -> d_lon - 360
+        d_lon < -180 -> d_lon + 360
+        true -> d_lon
+      end
+
+      # Calculate great-circle distance
+      distance = great_circle_distance(blob.latitude, blob.longitude,
+                                      entity.latitude, entity.longitude)
 
       # Skip if too far away
       if distance > 200 do
-        {acc_x, acc_y}
+        {acc_lat, acc_lon}
       else
         # Weight by inverse of distance and size ratio
         # Use a more gradual falloff to reduce jitter
-        weight = (blob.radius / (entity.radius + 1)) / (distance + 30)
+        entity_size = Map.get(entity, :size, 10)  # Default to 10 for food
+        weight = (blob.size / (entity_size + 1)) / (distance + 30)
 
         # Normalize direction vector
-        if distance > 0 do
-          nx = dx / distance
-          ny = dy / distance
+        magnitude = :math.sqrt(d_lat * d_lat + d_lon * d_lon)
+        if magnitude > 0 do
+          norm_d_lat = d_lat / magnitude
+          norm_d_lon = d_lon / magnitude
 
           # Add weighted vector to accumulator
-          {acc_x + nx * weight, acc_y + ny * weight}
+          {acc_lat + norm_d_lat * weight, acc_lon + norm_d_lon * weight}
         else
-          {acc_x, acc_y}
+          {acc_lat, acc_lon}
         end
       end
     end)
   end
 
   defp move_blobs(state) do
-    # Update positions of all blobs based on their direction and speed
+    # Update positions of all blobs based on their angular direction and speed
     updated_blobs = Enum.map(state.blobs, fn {blob_id, blob} ->
-      {dx, dy} = blob.direction
+      {d_lat, d_lon} = blob.direction
 
       # Calculate speed based on blob size (bigger = slower)
-      adjusted_speed = Camera.calculate_speed(blob.speed, blob.radius)
+      adjusted_speed = Camera.calculate_speed(blob.speed, blob.size)
 
-      # Update position
-      new_x = blob.x + dx * adjusted_speed
-      new_y = blob.y + dy * adjusted_speed
+      # Update position in angular coordinates
+      new_latitude = blob.latitude + d_lat * adjusted_speed
+      new_longitude = blob.longitude + d_lon * adjusted_speed
 
-      # Keep blob within arena bounds
-      {bounded_x, bounded_y} = keep_in_bounds(new_x, new_y, blob.radius, state.arena_radius)
+      # Handle wrap-around for longitude and clamp latitude
+      new_longitude = normalize_longitude(new_longitude)
+      new_latitude = clamp_latitude(new_latitude)
 
       # Update blob
-      updated_blob = %{blob | x: bounded_x, y: bounded_y}
+      updated_blob = %{blob | latitude: new_latitude, longitude: new_longitude}
       {blob_id, updated_blob}
     end)
     |> Enum.into(%{})
@@ -420,17 +447,33 @@ defmodule PetriDish.Game.Arena do
     %{state | blobs: updated_blobs}
   end
 
-  defp keep_in_bounds(x, y, radius, arena_radius) do
-    # Calculate distance from center
-    distance = :math.sqrt(x * x + y * y)
-
-    if distance + radius > arena_radius do
-      # Blob is outside arena, move it back to the edge
-      ratio = (arena_radius - radius) / distance
-      {x * ratio, y * ratio}
-    else
-      {x, y}
+  # Normalize longitude to range [-180, 180]
+  defp normalize_longitude(lon) do
+    cond do
+      lon > 180 -> lon - 360
+      lon < -180 -> lon + 360
+      true -> lon
     end
+  end
+
+  # Clamp latitude to avoid poles (-90° to 90°)
+  defp clamp_latitude(lat) do
+    epsilon = 0.5  # Small buffer to avoid exactly at poles (in degrees)
+    cond do
+      lat > 90 - epsilon -> 90 - epsilon
+      lat < -90 + epsilon -> -90 + epsilon
+      true -> lat
+    end
+  end
+
+  # Convert degrees to radians (for Math functions that require radians)
+  defp deg_to_rad(degrees) do
+    degrees * @degrees_to_radians
+  end
+
+  # Convert radians to degrees
+  defp rad_to_deg(radians) do
+    radians * @radians_to_degrees
   end
 
   defp check_collisions(state) do
@@ -441,13 +484,11 @@ defmodule PetriDish.Game.Arena do
 
     # Process blob-blob collisions
     state_after_blob_collisions = Enum.reduce(blob_pairs, state, fn {{id1, blob1}, {id2, blob2}}, acc_state ->
-      # Calculate distance between blob centers
-      dx = blob2.x - blob1.x
-      dy = blob2.y - blob1.y
-      distance = :math.sqrt(dx * dx + dy * dy)
+      # Calculate great-circle distance between blobs
+      distance = great_circle_distance(blob1.latitude, blob1.longitude, blob2.latitude, blob2.longitude)
 
       # Check if blobs are colliding
-      if distance < blob1.radius + blob2.radius do
+      if distance < blob1.size + blob2.size do
         handle_blob_collision(acc_state, {id1, blob1}, {id2, blob2})
       else
         acc_state
@@ -461,13 +502,11 @@ defmodule PetriDish.Game.Arena do
 
     # Process blob-food collisions
     Enum.reduce(blob_food_pairs, state_after_blob_collisions, fn {{blob_id, blob}, {food_id, food}}, acc_state ->
-      # Calculate distance between centers
-      dx = food.x - blob.x
-      dy = food.y - blob.y
-      distance = :math.sqrt(dx * dx + dy * dy)
+      # Calculate great-circle distance between blob and food
+      distance = great_circle_distance(blob.latitude, blob.longitude, food.latitude, food.longitude)
 
       # Check if blob and food are colliding
-      if distance < blob.radius + food.radius do
+      if distance < blob.size + food.size do
         handle_food_collision(acc_state, {blob_id, blob}, {food_id, food})
       else
         acc_state
@@ -475,14 +514,36 @@ defmodule PetriDish.Game.Arena do
     end)
   end
 
+  # Calculate great-circle distance between two points on the sphere
+  defp great_circle_distance(lat1, lon1, lat2, lon2) do
+    # Convert to radians for the formula
+    lat1_rad = deg_to_rad(lat1)
+    lon1_rad = deg_to_rad(lon1)
+    lat2_rad = deg_to_rad(lat2)
+    lon2_rad = deg_to_rad(lon2)
+
+    # Haversine formula for distance on a sphere
+    dlat = lat2_rad - lat1_rad
+    dlon = lon2_rad - lon1_rad
+
+    a = :math.sin(dlat/2) * :math.sin(dlat/2) +
+        :math.cos(lat1_rad) * :math.cos(lat2_rad) *
+        :math.sin(dlon/2) * :math.sin(dlon/2)
+
+    c = 2 * :math.atan2(:math.sqrt(a), :math.sqrt(1-a))
+
+    # Distance on a sphere with our arena radius
+    @arena_radius * c
+  end
+
   defp handle_blob_collision(state, {id1, blob1}, {id2, blob2}) do
     cond do
       # Blob 1 is bigger, it eats blob 2
-      blob1.radius > blob2.radius * 1.1 ->
+      blob1.size > blob2.size * 1.1 ->
         eat_blob(state, {id1, blob1}, {id2, blob2})
 
       # Blob 2 is bigger, it eats blob 1
-      blob2.radius > blob1.radius * 1.1 ->
+      blob2.size > blob1.size * 1.1 ->
         eat_blob(state, {id2, blob2}, {id1, blob1})
 
       # Blobs are similar size, they bounce off each other
@@ -492,15 +553,15 @@ defmodule PetriDish.Game.Arena do
   end
 
   defp eat_blob(state, {predator_id, predator}, {prey_id, prey}) do
-    # Calculate new radius based on combined area
-    predator_area = :math.pi() * predator.radius * predator.radius
-    prey_area = :math.pi() * prey.radius * prey.radius
+    # Calculate new size based on combined area
+    predator_area = :math.pi() * predator.size * predator.size
+    prey_area = :math.pi() * prey.size * prey.size
     new_area = predator_area + prey_area
-    new_radius = :math.sqrt(new_area / :math.pi())
+    new_size = :math.sqrt(new_area / :math.pi())
 
-    # Update predator blob with new radius and increment blobs_eaten counter
+    # Update predator blob with new size and increment blobs_eaten counter
     updated_predator = %{predator |
-      radius: new_radius,
+      size: new_size,
       blobs_eaten: predator.blobs_eaten + 1
     }
 
@@ -529,26 +590,36 @@ defmodule PetriDish.Game.Arena do
   end
 
   defp bounce_blobs(state, {id1, blob1}, {id2, blob2}) do
-    # Calculate collision normal
-    dx = blob2.x - blob1.x
-    dy = blob2.y - blob1.y
-    distance = :math.sqrt(dx * dx + dy * dy)
+    # Calculate the angular displacement vector
+    d_lat = blob2.latitude - blob1.latitude
+    d_lon = blob2.longitude - blob1.longitude
 
-    if distance > 0 do
-      # Normalize collision vector
-      nx = dx / distance
-      ny = dy / distance
+    # Handle longitude wrap-around
+    d_lon = cond do
+      d_lon > 180 -> d_lon - 360
+      d_lon < -180 -> d_lon + 360
+      true -> d_lon
+    end
 
-      # Calculate dot product of velocity and normal
-      {vx1, vy1} = blob1.direction
-      {vx2, vy2} = blob2.direction
+    # Normalize the angular displacement
+    magnitude = :math.sqrt(d_lat * d_lat + d_lon * d_lon)
 
-      dot1 = vx1 * nx + vy1 * ny
-      dot2 = vx2 * nx + vy2 * ny
+    if magnitude > 0 do
+      # Normalize to unit vector
+      norm_d_lat = d_lat / magnitude
+      norm_d_lon = d_lon / magnitude
 
-      # Calculate new directions (simple reflection)
-      new_dir1 = {vx1 - 2 * dot1 * nx, vy1 - 2 * dot1 * ny}
-      new_dir2 = {vx2 - 2 * dot2 * nx, vy2 - 2 * dot2 * ny}
+      # Get current directions
+      {v1_lat, v1_lon} = blob1.direction
+      {v2_lat, v2_lon} = blob2.direction
+
+      # Calculate dot products
+      dot1 = v1_lat * norm_d_lat + v1_lon * norm_d_lon
+      dot2 = v2_lat * norm_d_lat + v2_lon * norm_d_lon
+
+      # Calculate new directions (angular reflection)
+      new_dir1 = {v1_lat - 2 * dot1 * norm_d_lat, v1_lon - 2 * dot1 * norm_d_lon}
+      new_dir2 = {v2_lat - 2 * dot2 * norm_d_lat, v2_lon - 2 * dot2 * norm_d_lon}
 
       # Update blobs
       updated_blob1 = %{blob1 | direction: new_dir1}
@@ -566,15 +637,15 @@ defmodule PetriDish.Game.Arena do
   end
 
   defp handle_food_collision(state, {blob_id, blob}, {food_id, food}) do
-    # Calculate new radius based on combined area
-    blob_area = :math.pi() * blob.radius * blob.radius
-    food_area = :math.pi() * food.radius * food.radius
+    # Calculate new size based on combined area
+    blob_area = :math.pi() * blob.size * blob.size
+    food_area = :math.pi() * food.size * food.size
     new_area = blob_area + food_area
-    new_radius = :math.sqrt(new_area / :math.pi())
+    new_size = :math.sqrt(new_area / :math.pi())
 
     # Update blob and increment food_eaten counter
     updated_blob = %{blob |
-      radius: new_radius,
+      size: new_size,
       food_eaten: blob.food_eaten + 1
     }
     updated_blobs = Map.put(state.blobs, blob_id, updated_blob)
@@ -589,13 +660,13 @@ defmodule PetriDish.Game.Arena do
     # Gradually shrink all blobs over time
     updated_blobs = Enum.map(state.blobs, fn {blob_id, blob} ->
       # Calculate shrink rate based on size (bigger blobs shrink faster)
-      shrink_rate = 0.01 * (blob.radius / 30)
+      shrink_rate = 0.01 * (blob.size / 30)
 
       # Ensure blob doesn't shrink below minimum size
-      new_radius = max(15, blob.radius - shrink_rate)
+      new_size = max(15, blob.size - shrink_rate)
 
       # Update blob
-      updated_blob = %{blob | radius: new_radius}
+      updated_blob = %{blob | size: new_size}
       {blob_id, updated_blob}
     end)
     |> Enum.into(%{})
@@ -660,7 +731,7 @@ defmodule PetriDish.Game.Arena do
   # Calculate blob size distribution
   defp calculate_blob_sizes(blobs) do
     Enum.reduce(blobs, %{}, fn {_id, blob}, acc ->
-      size_category = trunc(blob.radius / 10) * 10
+      size_category = trunc(blob.size / 10) * 10
       Map.update(acc, size_category, 1, &(&1 + 1))
     end)
   end

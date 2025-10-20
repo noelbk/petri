@@ -7,8 +7,9 @@
     
     <div class="game-info">
       <div class="player-stats">
-        <p>Size: <%= if @blob, do: round(@blob.radius), else: 0 %></p>
+        <p>Size: <%= if @blob, do: round(@blob.size), else: 0 %></p>
         <%= if @blob do %>
+          <p>Position: <%= round(@blob.latitude) %>°, <%= round(@blob.longitude) %>°</p>
           <p>Age: <%= format_time(@blob.turns_alive) %></p>
           <p>Food eaten: <%= @blob.food_eaten %></p>
           <p>Blobs eaten: <%= @blob.blobs_eaten %></p>
@@ -18,6 +19,7 @@
       <div class="instructions">
         <p>Move your blob with the mouse. Eat smaller blobs and food to grow.</p>
         <p>Avoid larger blobs or they will eat you!</p>
+        <p><strong>3D Sphere Mode:</strong> You're moving on the surface of a sphere!</p>
       </div>
     </div>
   </div>

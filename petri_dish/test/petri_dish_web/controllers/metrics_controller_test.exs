@@ -8,8 +8,8 @@ defmodule PetriDishWeb.MetricsControllerTest do
       mock_game_state = %{
         arena_radius: 2000,
         blobs: %{
-          1 => %{id: 1, color: "#FF0000", radius: 20, food_eaten: 5, blobs_eaten: 2, turns_alive: 100},
-          2 => %{id: 2, color: "#00FF00", radius: 15, food_eaten: 3, blobs_eaten: 0, turns_alive: 50}
+          1 => %{id: 1, color: "#FF0000", size: 20, food_eaten: 5, blobs_eaten: 2, turns_alive: 100},
+          2 => %{id: 2, color: "#00FF00", size: 15, food_eaten: 3, blobs_eaten: 0, turns_alive: 50}
         },
         food: %{
           1 => %{id: 1, x: 100, y: 100, color: "#00FF00", radius: 10},

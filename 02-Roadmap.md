@@ -21,12 +21,6 @@
 
 ### Game Enhancements (Medium Priority)
 
-* **3D Arena**
-  * Server sends arena state each turn, browser renders with WebGL
-  * Make the arena a sphere instead of a plane
-  * Render blobs as circular ellipsoids like water drops
-  * Update collision detection for spherical geometry
-
 * **Enhanced Debugging Capabilities**
   * Add runtime debugging tools
   * Implement a debug console or interface
@@ -44,6 +38,16 @@
   * Verify metrics visualization
 
 ## Completed Features
+
+* ✅ **3D Arena**
+  * Server sends arena state each turn, browser renders with WebGL
+  * Made the arena a sphere instead of a plane
+  * Rendered blobs as spherical objects on the arena surface
+  * Updated collision detection for spherical geometry
+  * Added Three.js for WebGL rendering
+  * Implemented latitude/longitude coordinate system
+  * Added camera controls for 3D navigation
+  * Known issue: Mouse direction mapping is incorrect (moving mouse right causes blob to move left)
 
 * ✅ **Log Analytics Dashboard**
   * Display a side panel with Grafana logs and graphs in real time

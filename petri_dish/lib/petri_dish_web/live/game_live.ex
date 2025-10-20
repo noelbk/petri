@@ -29,7 +29,7 @@ defmodule PetriDishWeb.GameLive do
         |> assign(:blob_id, blob_id)
         |> assign(:blob, blob)
         |> assign(:game_state, Arena.get_state())
-        |> assign(:viewport, Camera.create_viewport(blob.x, blob.y))
+        |> assign(:viewport, Camera.create_viewport(blob.latitude, blob.longitude))
 
       # Return the updated socket
       {:ok, socket}
@@ -56,8 +56,8 @@ defmodule PetriDishWeb.GameLive do
           }
         },
         viewport: %{
-          center_x: 0,
-          center_y: 0,
+          center_lat: 0,
+          center_lon: 0,
           width: 1000,
           height: 600
         }
@@ -68,12 +68,12 @@ defmodule PetriDishWeb.GameLive do
   @impl true
   def handle_event("mousemove", %{"offsetX" => x, "offsetY" => y}, socket) do
     if socket.assigns.player_id && socket.assigns.blob do
-      # Convert screen coordinates to world coordinates
+      # Convert screen coordinates to angular coordinates
       viewport = socket.assigns.viewport
-      {world_x, world_y} = Camera.screen_to_world(x, y, viewport)
+      {target_lat, target_lon} = Camera.screen_to_world(x, y, viewport)
 
-      # Calculate direction vector from blob to mouse position
-      direction = Camera.calculate_direction(socket.assigns.blob, world_x, world_y)
+      # Calculate direction vector from blob to mouse position in angular space
+      direction = Camera.calculate_direction(socket.assigns.blob, target_lat, target_lon)
 
       # Update player direction
       Arena.update_player_direction(socket.assigns.player_id, direction)
@@ -118,7 +118,7 @@ defmodule PetriDishWeb.GameLive do
           {blob_id, blob} = Arena.add_player(player_id)
 
           # Create new viewport centered on the new blob
-          viewport = Camera.create_viewport(blob.x, blob.y,
+          viewport = Camera.create_viewport(blob.latitude, blob.longitude,
                                            socket.assigns.viewport.width,
                                            socket.assigns.viewport.height)
 
@@ -143,14 +143,14 @@ defmodule PetriDishWeb.GameLive do
 
   # View helpers
 
-  # Convert game coordinates to screen coordinates
-  defp to_screen_coords(x, y, viewport) do
-    Camera.world_to_screen(x, y, viewport)
+  # Convert angular coordinates to screen coordinates
+  defp to_screen_coords(latitude, longitude, viewport) do
+    Camera.world_to_screen(latitude, longitude, viewport)
   end
 
   # Check if an entity is visible in the viewport
-  defp visible?(x, y, radius, viewport) do
-    entity = %{x: x, y: y, radius: radius}
+  defp visible?(latitude, longitude, size, viewport) do
+    entity = %{latitude: latitude, longitude: longitude, size: size}
     Camera.entity_visible?(entity, viewport)
   end
 

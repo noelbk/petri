@@ -67,10 +67,10 @@ defmodule PetriDish.Game.ArenaTest do
     # Force the blob to a specific position and direction
     :sys.replace_state(arena, fn state ->
       blob = Map.get(state.blobs, blob_id)
-      # Place the blob at the center and set a specific speed
+      # Place the blob at the equator (0° latitude) and prime meridian (0° longitude)
       updated_blob = %{blob |
-        x: 0,
-        y: 0,
+        latitude: 0,
+        longitude: 0,
         direction: {0, 0},
         speed: 10  # Ensure speed is high enough to see movement
       }
@@ -79,26 +79,26 @@ defmodule PetriDish.Game.ArenaTest do
 
     # Get the initial position
     state = Arena.get_state(arena)
-    initial_x = state.blobs[blob_id].x
-    initial_y = state.blobs[blob_id].y
+    initial_lat = state.blobs[blob_id].latitude
+    initial_lon = state.blobs[blob_id].longitude
 
-    # Set a direction - explicitly move right
-    direction = {1.0, 0.0}
+    # Set a direction - explicitly move east (increasing longitude)
+    direction = {0.0, 1.0}
     Arena.update_player_direction(arena, player_id, direction)
 
     # Verify direction was updated but position hasn't changed
     state = Arena.get_state(arena)
     assert state.blobs[blob_id].direction == direction
-    assert state.blobs[blob_id].x == initial_x
-    assert state.blobs[blob_id].y == initial_y
+    assert state.blobs[blob_id].latitude == initial_lat
+    assert state.blobs[blob_id].longitude == initial_lon
 
     # Trigger an update tick manually
     Arena.update_tick(arena)
 
     # Check that the blob moved after the update tick
     state = Arena.get_state(arena)
-    assert state.blobs[blob_id].x > initial_x, "Blob should have moved right"
-    assert state.blobs[blob_id].y == initial_y, "Blob should not have moved vertically"
+    assert state.blobs[blob_id].longitude > initial_lon, "Blob should have moved east (increasing longitude)"
+    assert state.blobs[blob_id].latitude == initial_lat, "Blob should not have moved in latitude"
   end
 
   test "blob movement with multiple ticks", %{arena: arena} do
@@ -106,13 +106,25 @@ defmodule PetriDish.Game.ArenaTest do
     player_id = "test_player"
     {blob_id, _blob} = Arena.add_player(arena, player_id)
 
-    # Set a direction
-    direction = {1, 0}  # Move right
+    # Force the blob to a specific position
+    :sys.replace_state(arena, fn state ->
+      blob = Map.get(state.blobs, blob_id)
+      # Place the blob at a specific position
+      updated_blob = %{blob |
+        latitude: 0,
+        longitude: 0,
+        speed: 10  # Ensure speed is high enough to see movement
+      }
+      %{state | blobs: Map.put(state.blobs, blob_id, updated_blob)}
+    end)
+
+    # Set a direction - move north (increasing latitude)
+    direction = {1, 0}  # Move north
     Arena.update_player_direction(arena, player_id, direction)
 
     # Get the initial position
     state = Arena.get_state(arena)
-    initial_x = state.blobs[blob_id].x
+    initial_lat = state.blobs[blob_id].latitude
 
     # Trigger multiple update ticks
     Arena.update_tick(arena)
@@ -121,7 +133,7 @@ defmodule PetriDish.Game.ArenaTest do
 
     # Check that the blob moved further with multiple ticks
     state = Arena.get_state(arena)
-    assert state.blobs[blob_id].x > initial_x + 10  # Should have moved significantly
+    assert state.blobs[blob_id].latitude > initial_lat + 5  # Should have moved significantly
   end
 
   test "blob collision and eating", %{arena: arena} do
@@ -133,21 +145,24 @@ defmodule PetriDish.Game.ArenaTest do
     {blob2_id, _blob2} = Arena.add_player(arena, player2_id)
 
     # Make blob1 much bigger than blob2
-    big_radius = 100
-    small_radius = 20
+    big_size = 100
+    small_size = 20
 
-    # Manually update blob sizes (this is a bit of a hack for testing)
+    # Manually update blob sizes and positions (this is a bit of a hack for testing)
     :sys.replace_state(arena, fn state ->
       blobs = state.blobs
 
       # Update blob1 to be big
       blob1 = Map.get(blobs, blob1_id)
-      blob1 = %{blob1 | radius: big_radius}
+      blob1 = %{blob1 | size: big_size, latitude: 0, longitude: 0}
       blobs = Map.put(blobs, blob1_id, blob1)
 
       # Update blob2 to be small and close enough to collide
+      # Place blob2 just 1 degree east of blob1, which should be close enough to collide
+      # The great-circle distance at the equator for 1 degree is about 111 km, but our arena radius is 2000 units
+      # So 1 degree is about 35 units, which should be within collision range for blobs of size 100 and 20
       blob2 = Map.get(blobs, blob2_id)
-      blob2 = %{blob2 | radius: small_radius, x: blob1.x + 50, y: blob1.y}
+      blob2 = %{blob2 | size: small_size, latitude: 0, longitude: 1}
       blobs = Map.put(blobs, blob2_id, blob2)
 
       %{state | blobs: blobs}
@@ -163,10 +178,10 @@ defmodule PetriDish.Game.ArenaTest do
 
     # Check that blob2 was eaten
     state = Arena.get_state(arena)
-    refute Map.has_key?(state.blobs, blob2_id)
+    refute Map.has_key?(state.blobs, blob2_id), "Blob2 should have been eaten by Blob1"
 
     # Check that blob1 grew
-    assert state.blobs[blob1_id].radius > big_radius
+    assert state.blobs[blob1_id].size > big_size, "Blob1 should have grown after eating Blob2"
   end
 
   test "blob eats food", %{arena: arena} do
@@ -175,22 +190,22 @@ defmodule PetriDish.Game.ArenaTest do
     {blob_id, _blob} = Arena.add_player(arena, player_id)
 
     # Make the blob bigger to ensure it can eat food
-    big_radius = 50
+    big_size = 50
     :sys.replace_state(arena, fn state ->
       blob = Map.get(state.blobs, blob_id)
-      updated_blob = %{blob | radius: big_radius}
+      updated_blob = %{blob | size: big_size, latitude: 0, longitude: 0}
       %{state | blobs: Map.put(state.blobs, blob_id, updated_blob)}
     end)
 
     # Get the updated blob
     state = Arena.get_state(arena)
     blob = state.blobs[blob_id]
-    initial_radius = blob.radius
+    initial_size = blob.size
 
     # Create a new food item directly on top of the player blob
     # We'll use a reference to track the food item
-    food_x = blob.x
-    food_y = blob.y
+    food_lat = blob.latitude
+    food_lon = blob.longitude
 
     # Create the food at the blob's position
     :sys.replace_state(arena, fn state ->
@@ -199,9 +214,9 @@ defmodule PetriDish.Game.ArenaTest do
 
       food = %{
         id: food_id,
-        x: food_x,
-        y: food_y,
-        radius: 10,
+        latitude: food_lat,
+        longitude: food_lon,
+        size: 10,
         color: "#00FF00"
       }
 
@@ -217,7 +232,7 @@ defmodule PetriDish.Game.ArenaTest do
 
     # Find the food ID by position
     test_food_id = Enum.find_value(state_before.food, fn {id, food} ->
-      if food.x == food_x and food.y == food_y, do: id, else: nil
+      if food.latitude == food_lat and food.longitude == food_lon, do: id, else: nil
     end)
 
     # Verify the food was added
@@ -232,6 +247,6 @@ defmodule PetriDish.Game.ArenaTest do
     refute Map.has_key?(state_after.food, test_food_id), "The test food should be eaten"
 
     # Check that the blob grew
-    assert state_after.blobs[blob_id].radius > initial_radius, "Blob should grow after eating food"
+    assert state_after.blobs[blob_id].size > initial_size, "Blob should grow after eating food"
   end
 end

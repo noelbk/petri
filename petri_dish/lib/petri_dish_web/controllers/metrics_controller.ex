@@ -73,7 +73,7 @@ defmodule PetriDishWeb.MetricsController do
 
         # HELP petri_dish_blob_size Size (radius) of individual blob
         # TYPE petri_dish_blob_size gauge
-        petri_dish_blob_size{blob_id="#{blob_id}", color="#{blob.color}"} #{blob.radius}
+        petri_dish_blob_size{blob_id="#{blob_id}", color="#{blob.color}"} #{blob_size(blob)}
         """
       end)
       |> Enum.join("\n")
@@ -127,5 +127,10 @@ defmodule PetriDishWeb.MetricsController do
     else
       0
     end
+  end
+
+  # Helper function to get blob size
+  defp blob_size(blob) do
+    Map.get(blob, :size, 0)  # Default to 0 if :size key doesn't exist
   end
 end

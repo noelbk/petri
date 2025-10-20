@@ -1,6 +1,27 @@
 # Petri Dish Game ChangeLog
 
-## 2025-10-19 (Latest)
+## 2025-10-20 (Latest)
+
+- Fixed metrics controller to use consistent blob size property
+  - Updated metrics controller to only use 'size' property for blob size
+  - Updated test data to use 'size' instead of 'radius' for consistency
+  - Fixed tests to ensure all metrics are correctly reported
+
+## 2025-10-19
+
+- Implemented 3D Arena feature
+  - Converted arena from 2D plane to 3D sphere
+  - Updated blob data structure to use latitude/longitude coordinates
+  - Implemented spherical movement mechanics
+  - Updated collision detection to use great-circle distance
+  - Modified Camera module to work with angular coordinates
+  - Added Three.js for WebGL 3D rendering
+  - Created wireframe sphere with latitude/longitude grid
+  - Added keyboard controls to toggle between game and camera control modes
+  - Updated GameLive module to work with 3D coordinates
+  - Enhanced UI to display latitude/longitude position
+  - Created comprehensive documentation for 3D arena implementation
+  - Known issue: Mouse direction mapping is incorrect (moving mouse right causes blob to move left)
 
 - Fixed and enhanced Log Analytics Dashboard feature
   - Fixed game freezing issue by removing redundant Arena startup code

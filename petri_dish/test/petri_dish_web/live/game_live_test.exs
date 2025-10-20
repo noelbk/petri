@@ -67,4 +67,24 @@ defmodule PetriDishWeb.GameLiveTest do
 
     # The test passes if no error is raised
   end
+
+  test "update_direction event handling", %{conn: conn} do
+    # The Arena GenServer is already started by the application
+    # If it's not running, start it
+    case Process.whereis(PetriDish.Game.Arena) do
+      nil -> {:ok, _pid} = PetriDish.Game.Arena.start_link()
+      pid when is_pid(pid) -> :already_started
+    end
+
+    {:ok, page_live, _html} = live(conn, "/")
+
+    # Simulate an update_direction event with normalized direction vector
+    # This tests the event handler used by our fixed mouse direction code
+    # x corresponds to longitude (east-west), y corresponds to latitude (north-south)
+    assert page_live
+           |> element("#game-container")
+           |> render_hook("update_direction", %{"x" => 0.7071, "y" => 0.7071})
+
+    # The test passes if no error is raised
+  end
 end

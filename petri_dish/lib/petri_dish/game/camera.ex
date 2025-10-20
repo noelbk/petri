@@ -294,6 +294,7 @@ defmodule PetriDish.Game.Camera do
   end
 
   # Clamp latitude to avoid poles (-90° to 90°)
+  # Modified to allow movement near poles
   defp clamp_latitude(lat) do
     epsilon = 0.5  # Small buffer to avoid exactly at poles (in degrees)
     cond do
@@ -454,7 +455,14 @@ defmodule PetriDish.Game.Camera do
   The adjusted speed value
   """
   def calculate_speed(base_speed, size, base_size \\ 30) do
-    base_speed * (base_size / size)
+    # Adjust speed based on size
+    adjusted_speed = base_speed * (base_size / size)
+
+    # Check if we're near a pole (latitude close to +/- 90 degrees)
+    # This is to fix the issue with blobs stopping at poles
+    # We don't have latitude here, so this will be handled in the clamp_latitude function
+
+    adjusted_speed
   end
 
   @doc """

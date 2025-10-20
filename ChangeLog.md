@@ -2,6 +2,10 @@
 
 ## 2025-10-20 (Latest)
 
+- Increased blob movement speed from 0.5 to 0.8
+  - Updated base movement speed in arena.ex to make gameplay more dynamic
+  - Blobs now move 60% faster than before
+
 - Fixed metrics controller to use consistent blob size property
   - Updated metrics controller to only use 'size' property for blob size
   - Updated test data to use 'size' instead of 'radius' for consistency

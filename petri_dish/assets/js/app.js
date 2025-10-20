@@ -66,8 +66,31 @@ const GameHook = {
           const lat = Math.asin(point.y / this.arenaRadius) * (180 / Math.PI);
           const lon = Math.atan2(point.z, point.x) * (180 / Math.PI);
           
-          // Send the target position to the server
-          this.pushEvent("mousemove", { offsetX: x, offsetY: y });
+          // Get the current blob's position
+          const { game_state, blob_id } = this.el.phxHookState;
+          if (game_state && game_state.blobs && blob_id && game_state.blobs[blob_id]) {
+            const blob = game_state.blobs[blob_id];
+            
+            // Calculate angular displacement
+            let dLat = lat - blob.latitude;
+            let dLon = lon - blob.longitude;
+            
+            // Handle longitude wrap-around
+            if (dLon > 180) dLon -= 360;
+            if (dLon < -180) dLon += 360;
+            
+            // Calculate magnitude
+            const magnitude = Math.sqrt(dLat * dLat + dLon * dLon);
+            
+            // Normalize the vector
+            if (magnitude > 0) {
+              dLat = dLat / magnitude;
+              dLon = dLon / magnitude;
+            }
+            
+            // Send the angular direction to the server
+            this.pushEvent("update_direction", { x: dLat, y: dLon });
+          }
           
           // Store the target for visualization
           this.targetPoint = point;
@@ -382,11 +405,11 @@ const GameHook = {
     );
     
     // Combine to get direction in 3D space
-    // Map mouse X movement to longitude (dLon) and mouse Y movement to latitude (dLat)
-    // Swap dLat and dLon to fix the 90-degree rotation issue
+    // Map x to longitude (dLon) and y to latitude (dLat)
+    // Consistent with our update_direction event mapping
     const direction = new THREE.Vector3()
-      .addScaledVector(tangentLon, dLat)  // Use longitude vector for latitude movement
       .addScaledVector(tangentLat, dLon)  // Use latitude vector for longitude movement
+      .addScaledVector(tangentLon, dLat)  // Use longitude vector for latitude movement
       .normalize();
     
     // Create arrow

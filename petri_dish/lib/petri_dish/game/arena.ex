@@ -194,7 +194,7 @@ defmodule PetriDish.Game.Arena do
       longitude: :rand.uniform(360) - 180, # Random longitude between -180 and 180 degrees
       size: 30,                           # Visual size and collision radius
       direction: {0, 0},                  # Direction as {d_lat, d_lon} in degrees
-      speed: 0.5,                         # Movement speed (0.5 degrees per second)
+      speed: 0.8,                         # Movement speed (0.8 degrees per second)
       color: random_color(),
       # Add tracking for analytics
       turns_alive: 0,
@@ -430,9 +430,19 @@ defmodule PetriDish.Game.Arena do
       # Calculate speed based on blob size (bigger = slower)
       adjusted_speed = Camera.calculate_speed(blob.speed, blob.size)
 
+      # Check if we're near a pole (latitude close to +/- 90 degrees)
+      # If so, we need to adjust the movement to prevent stopping
+      near_pole = abs(blob.latitude) > 85
+
       # Update position in angular coordinates
       new_latitude = blob.latitude + d_lat * adjusted_speed
-      new_longitude = blob.longitude + d_lon * adjusted_speed
+      new_longitude = if near_pole do
+        # Near poles, longitude changes more rapidly as we move
+        # This prevents blobs from getting stuck at poles
+        blob.longitude + d_lon * adjusted_speed * (1 + (90 - abs(blob.latitude)) / 5)
+      else
+        blob.longitude + d_lon * adjusted_speed
+      end
 
       # Handle wrap-around for longitude and clamp latitude
       new_longitude = normalize_longitude(new_longitude)

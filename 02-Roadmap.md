@@ -1,5 +1,22 @@
 # Petri Dish Game Roadmap
 
+## Development Guidelines (Important)
+
+* **Docker First Approach**
+  * Always use Docker containers for development, testing, and deployment
+  * Use Makefile targets for all operations (not direct mix commands)
+  * This ensures consistent environment and easier distributed testing
+  * Docker-based workflow aligns with the project's goal of demonstrating distributed capabilities
+
+* **Task Completion Process**
+  * Before claiming a task is complete, do this checklist and display that all items are checked:
+    - [ ] Run all tests: make test_all
+    - [ ] Verify documents are correct
+    - [ ] Update roadmap and changelog
+  * Create a checklist in the Roadmap for all steps of a task
+  * Mark steps as completed as you progress through the task
+  * Never claim a task is complete until all checklist items are checked
+
 ## Next Steps
 
 ### Core Elixir Features (High Priority)
@@ -44,6 +61,14 @@
   * Verify metrics visualization
 
 ## Completed Features
+
+* ✅ **Documentation Structure and Development Guidelines**
+  * [x] Add Docker First Approach guidelines to the roadmap
+  * [x] Create simplified documentation structure with features/ directory
+  * [x] Add concise feature documentation for core Elixir features
+  * [x] Move camera_and_movement.md to features directory
+  * [x] Run tests to verify changes don't break functionality
+  * [x] Update ChangeLog.md with completed work
 
 * ✅ **Log Analytics Dashboard**
   * Display a side panel with Grafana logs and graphs in real time

@@ -4,7 +4,7 @@ defmodule PetriDishWeb.GameLive do
   Handles rendering the game and user interactions.
   """
   use PetriDishWeb, :live_view
-  alias PetriDish.Game.{Arena, Camera}
+  alias PetriDish.Game.{Arena, Camera, ArenaRegistry}
 
   # Constants for analytics display
   @update_interval 50 # ms
@@ -12,24 +12,65 @@ defmodule PetriDishWeb.GameLive do
   @impl true
   def mount(_params, _session, socket) do
     if connected?(socket) do
-      # Subscribe to arena updates
-      PetriDish.PubSub.subscribe("arena")
+      # Get list of available arenas
+      arenas_list = ArenaRegistry.list_arenas()
 
-      # The arena is already started by the application supervisor
-      # No need to start it here
+      # Convert list to map for easier access, removing PID field
+      arenas = Enum.reduce(arenas_list, %{}, fn arena, acc ->
+        # Remove the pid field to avoid encoding issues
+        arena_info = Map.drop(arena, [:pid])
+        Map.put(acc, arena.id, arena_info)
+      end)
 
-      # Add player to arena
+      # Generate a player ID that will be used when joining an arena
       player_id = generate_player_id()
-      {blob_id, blob} = Arena.add_player(player_id)
 
-      # Initialize socket assigns
+      # Pick a random arena to join automatically
+      random_arena_id = if map_size(arenas) > 0 do
+        arenas |> Map.keys() |> Enum.random()
+      else
+        nil
+      end
+
+      # Initialize socket with random arena selected
       socket =
         socket
         |> assign(:player_id, player_id)
+        |> assign(:blob_id, nil)
+        |> assign(:blob, nil)
+        |> assign(:game_state, nil)
+        |> assign(:viewport, nil)
+        |> assign(:arenas, arenas)
+        |> assign(:selected_arena, random_arena_id)
+        |> assign(:arena_joined, false)
+
+      # Auto-join the random arena if one was selected
+      socket = if random_arena_id do
+        # Subscribe to arena updates
+        PetriDish.PubSub.subscribe("arena:#{random_arena_id}")
+
+        # Add player to the arena
+        {blob_id, blob} = Arena.add_player(random_arena_id, player_id)
+
+        # Get initial game state
+        game_state = Arena.get_state(random_arena_id)
+
+        # Create viewport centered on player blob
+        viewport = Camera.create_viewport(blob.x, blob.y)
+
+        # Update socket assigns
+        socket
         |> assign(:blob_id, blob_id)
         |> assign(:blob, blob)
-        |> assign(:game_state, Arena.get_state())
-        |> assign(:viewport, Camera.create_viewport(blob.x, blob.y))
+        |> assign(:game_state, game_state)
+        |> assign(:viewport, viewport)
+        |> assign(:arena_joined, true)
+      else
+        socket
+      end
+
+      # Subscribe to arena registry updates to see new arenas
+      PetriDish.PubSub.subscribe("arena_registry")
 
       # Return the updated socket
       {:ok, socket}
@@ -60,14 +101,82 @@ defmodule PetriDishWeb.GameLive do
           center_y: 0,
           width: 1000,
           height: 600
-        }
+        },
+        arena_joined: true,  # Add this for tests
+        arenas: %{"default" => %{name: "Test Arena", size: 2000, player_count: 0, max_players: 20}},
+        selected_arena: "default"
       )}
     end
   end
 
   @impl true
+  def handle_event("join_arena", %{"arena_id" => arena_id}, socket) do
+    # Convert arena_id to atom if it's a string
+    arena_id = if is_binary(arena_id), do: String.to_existing_atom(arena_id), else: arena_id
+
+    # Subscribe to arena updates for the selected arena
+    PetriDish.PubSub.subscribe("arena:#{arena_id}")
+
+    # Add player to the selected arena
+    {blob_id, blob} = Arena.add_player(arena_id, socket.assigns.player_id)
+
+    # Get initial game state
+    game_state = Arena.get_state(arena_id)
+
+    # Create viewport centered on player blob
+    viewport = Camera.create_viewport(blob.x, blob.y)
+
+    # Update socket assigns
+    socket =
+      socket
+      |> assign(:blob_id, blob_id)
+      |> assign(:blob, blob)
+      |> assign(:game_state, game_state)
+      |> assign(:viewport, viewport)
+      |> assign(:selected_arena, arena_id)
+      |> assign(:arena_joined, true)
+
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_event("leave_arena", _params, socket) do
+    if socket.assigns.selected_arena && socket.assigns.player_id do
+      # Remove player from arena
+      Arena.remove_player(socket.assigns.selected_arena, socket.assigns.player_id)
+
+      # Unsubscribe from arena updates
+      PetriDish.PubSub.unsubscribe("arena:#{socket.assigns.selected_arena}")
+
+      # Get updated list of arenas
+      arenas_list = ArenaRegistry.list_arenas()
+
+      # Convert list to map for easier access, removing PID field
+      arenas = Enum.reduce(arenas_list, %{}, fn arena, acc ->
+        # Remove the pid field to avoid encoding issues
+        arena_info = Map.drop(arena, [:pid])
+        Map.put(acc, arena.id, arena_info)
+      end)
+
+      # Reset arena-related assigns
+      socket =
+        socket
+        |> assign(:blob_id, nil)
+        |> assign(:blob, nil)
+        |> assign(:game_state, nil)
+        |> assign(:viewport, nil)
+        |> assign(:arena_joined, false)
+        |> assign(:arenas, arenas)
+
+      {:noreply, socket}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  @impl true
   def handle_event("mousemove", %{"offsetX" => x, "offsetY" => y}, socket) do
-    if socket.assigns.player_id && socket.assigns.blob do
+    if socket.assigns.player_id && socket.assigns.blob && socket.assigns.selected_arena do
       # Convert screen coordinates to world coordinates
       viewport = socket.assigns.viewport
       {world_x, world_y} = Camera.screen_to_world(x, y, viewport)
@@ -76,7 +185,7 @@ defmodule PetriDishWeb.GameLive do
       direction = Camera.calculate_direction(socket.assigns.blob, world_x, world_y)
 
       # Update player direction
-      Arena.update_player_direction(socket.assigns.player_id, direction)
+      Arena.update_player_direction(socket.assigns.selected_arena, socket.assigns.player_id, direction)
     end
 
     {:noreply, socket}
@@ -84,12 +193,12 @@ defmodule PetriDishWeb.GameLive do
 
   @impl true
   def handle_event("update_direction", %{"x" => x, "y" => y}, socket) do
-    if socket.assigns.player_id do
+    if socket.assigns.player_id && socket.assigns.selected_arena do
       # Direction vector is already normalized in the client
       direction = {x, y}
 
       # Update player direction
-      Arena.update_player_direction(socket.assigns.player_id, direction)
+      Arena.update_player_direction(socket.assigns.selected_arena, socket.assigns.player_id, direction)
     end
 
     {:noreply, socket}
@@ -115,7 +224,8 @@ defmodule PetriDishWeb.GameLive do
         else
           # Player blob was eaten, respawn
           player_id = socket.assigns.player_id
-          {blob_id, blob} = Arena.add_player(player_id)
+          arena_id = socket.assigns.selected_arena
+          {blob_id, blob} = Arena.add_player(arena_id, player_id)
 
           # Create new viewport centered on the new blob
           viewport = Camera.create_viewport(blob.x, blob.y,
@@ -132,6 +242,19 @@ defmodule PetriDishWeb.GameLive do
       end
 
     {:noreply, socket}
+  end
+
+  @impl true
+  def handle_info({:arena_registry_update, arenas_list}, socket) do
+    # Convert list to map for easier access, removing PID field
+    arenas = Enum.reduce(arenas_list, %{}, fn arena, acc ->
+      # Remove the pid field to avoid encoding issues
+      arena_info = Map.drop(arena, [:pid])
+      Map.put(acc, arena.id, arena_info)
+    end)
+
+    # Update the list of available arenas
+    {:noreply, assign(socket, :arenas, arenas)}
   end
 
   # Private functions

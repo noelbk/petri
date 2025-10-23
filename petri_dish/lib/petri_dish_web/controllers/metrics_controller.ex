@@ -18,10 +18,12 @@ defmodule PetriDishWeb.MetricsController do
   end
 
   # Collect metrics from the telemetry system
-  defp collect_metrics do
+  def collect_metrics do
     # Get the game state
     game_state = if Process.whereis(PetriDish.Game.Arena) do
-      PetriDish.Game.Arena.get_state()
+      # Use the alias for better testability
+      alias PetriDish.Game.Arena
+      Arena.get_state()
     else
       %{blobs: %{}, food: %{}, analytics: %{consumption: %{total_food_eaten: 0, total_blobs_eaten: 0}}}
     end
@@ -85,7 +87,8 @@ defmodule PetriDishWeb.MetricsController do
   # Get the actual metrics from the Arena GenServer
   defp blob_count do
     if Process.whereis(PetriDish.Game.Arena) do
-      game_state = PetriDish.Game.Arena.get_state()
+      alias PetriDish.Game.Arena
+      game_state = Arena.get_state()
       map_size(game_state.blobs)
     else
       0
@@ -94,7 +97,8 @@ defmodule PetriDishWeb.MetricsController do
 
   defp food_count do
     if Process.whereis(PetriDish.Game.Arena) do
-      game_state = PetriDish.Game.Arena.get_state()
+      alias PetriDish.Game.Arena
+      game_state = Arena.get_state()
       map_size(game_state.food)
     else
       0
@@ -103,7 +107,8 @@ defmodule PetriDishWeb.MetricsController do
 
   defp food_eaten do
     if Process.whereis(PetriDish.Game.Arena) do
-      game_state = PetriDish.Game.Arena.get_state()
+      alias PetriDish.Game.Arena
+      game_state = Arena.get_state()
 
       if Map.has_key?(game_state, :analytics) do
         game_state.analytics.consumption.total_food_eaten
@@ -117,7 +122,8 @@ defmodule PetriDishWeb.MetricsController do
 
   defp blobs_eaten do
     if Process.whereis(PetriDish.Game.Arena) do
-      game_state = PetriDish.Game.Arena.get_state()
+      alias PetriDish.Game.Arena
+      game_state = Arena.get_state()
 
       if Map.has_key?(game_state, :analytics) do
         game_state.analytics.consumption.total_blobs_eaten

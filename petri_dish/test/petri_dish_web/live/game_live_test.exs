@@ -34,10 +34,12 @@ defmodule PetriDishWeb.GameLiveTest do
   test "canvas has correct attributes", %{conn: conn} do
     {:ok, page_live, _html} = live(conn, "/")
 
-    # Check canvas attributes
-    assert has_element?(page_live, "#game-canvas[width='1000']")
-    assert has_element?(page_live, "#game-canvas[height='600']")
-    assert has_element?(page_live, "#game-canvas[phx-update='ignore']")
+    # Check canvas attributes - canvas ID includes arena name
+    html = render(page_live)
+    assert html =~ ~r/id="game-canvas-\w+"/
+    assert html =~ ~r/width="1000"/
+    assert html =~ ~r/height="600"/
+    assert html =~ ~r/phx-update="ignore"/
   end
 
   test "game hook is properly set up", %{conn: conn} do
@@ -57,12 +59,17 @@ defmodule PetriDishWeb.GameLiveTest do
 
     {:ok, page_live, _html} = live(conn, "/")
 
+    # Get the actual game container ID from the rendered HTML
+    html = render(page_live)
+    [_, arena_id] = Regex.run(~r/id="game-container-(\w+)"/, html)
+    container_id = "#game-container-#{arena_id}"
+
     # Simulate a mousemove event
     # Note: This is a bit tricky to test fully since the JavaScript hook
     # is what actually captures and sends the event, but we can at least
     # verify the LiveView handles the event without errors
     assert page_live
-           |> element("#game-container")
+           |> element(container_id)
            |> render_hook("mousemove", %{"offsetX" => 100, "offsetY" => 100})
 
     # The test passes if no error is raised

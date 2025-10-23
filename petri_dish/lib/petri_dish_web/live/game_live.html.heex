@@ -1,9 +1,76 @@
-<div class="game-layout">
-  <div id="game-container" class="game-container" phx-hook="GameHook"
-       data-game_state={Jason.encode!(@game_state)}
-       data-viewport={Jason.encode!(@viewport)}
-       data-blob_id={@blob_id}>
-    <canvas id="game-canvas" width="1000" height="600" phx-update="ignore"></canvas>
+<%= cond do %>
+<% !connected?(@socket) -> %>
+  <div class="game-layout">
+    <div id="game-container" class="game-container" phx-hook="GameHook"
+         data-game_state={Jason.encode!(@game_state)}
+         data-viewport={Jason.encode!(@viewport)}
+         data-blob_id={@blob_id}>
+      <canvas id="game-canvas" width="1000" height="600" phx-update="ignore"></canvas>
+      
+      <div class="game-info">
+        <div class="player-stats">
+          <p>Size: 0</p>
+        </div>
+        
+        <div class="instructions">
+          <p>Move your blob with the mouse. Eat smaller blobs and food to grow.</p>
+          <p>Avoid larger blobs or they will eat you!</p>
+        </div>
+      </div>
+    </div>
+  </div>
+<% !@arena_joined -> %>
+  <div class="arena-selection">
+    <h2>Game Lobby - Click an Arena to Join</h2>
+    
+    <div class="arenas-grid">
+      <%= for {arena_id, arena_info} <- @arenas do %>
+        <div class="arena-card"
+             phx-click="join_arena" phx-value-arena_id={arena_id}>
+          <div class="arena-preview">
+            <div class="arena-miniature">
+              <div class="mini-arena-circle"></div>
+              <div class="mini-blobs">
+                <%= for _i <- 1..min(arena_info.player_count, 5) do %>
+                  <div class="mini-blob" style={"left: #{:rand.uniform(80)}%; top: #{:rand.uniform(80)}%;"}></div>
+                <% end %>
+              </div>
+              <div class="mini-food">
+                <%= for _i <- 1..8 do %>
+                  <div class="mini-food-item" style={"left: #{:rand.uniform(80)}%; top: #{:rand.uniform(80)}%;"}></div>
+                <% end %>
+              </div>
+            </div>
+          </div>
+          <div class="arena-info-section">
+            <h3><%= arena_info.name %></h3>
+            <div class="arena-stats">
+              <div class="stat">
+                <span class="stat-label">Size:</span>
+                <span class="stat-value"><%= arena_info.size %></span>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Players:</span>
+                <span class="stat-value"><%= arena_info.player_count %>/<%= arena_info.max_players %></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% true -> %>
+  <div class="game-layout">
+    <div class="arena-header">
+      <h2><%= if @arenas[@selected_arena], do: @arenas[@selected_arena].name, else: "Arena" %></h2>
+      <button class="leave-button" phx-click="leave_arena">Leave Arena</button>
+    </div>
+    
+    <div id={"game-container-#{@selected_arena}"} class="game-container" phx-hook="GameHook"
+         data-game_state={Jason.encode!(@game_state)}
+         data-viewport={Jason.encode!(@viewport)}
+         data-blob_id={@blob_id}>
+    <canvas id={"game-canvas-#{@selected_arena}"} width="1000" height="600" phx-update="ignore"></canvas>
     
     <div class="game-info">
       <div class="player-stats">
@@ -84,8 +151,187 @@
     </div>
   </div>
 </div>
+<% end %>
 
 <style>
+  .arena-selection {
+    max-width: 800px;
+    margin: 40px auto;
+    padding: 20px;
+    background-color: #f8f9fa;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+  
+  .arena-selection h2 {
+    text-align: center;
+    margin-bottom: 20px;
+    color: #2c3e50;
+  }
+  
+  .arenas-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 20px;
+    margin-bottom: 20px;
+  }
+  
+  .arena-preview {
+    width: 100%;
+    height: 150px;
+    background-color: #f0f0f0;
+    border-radius: 6px 6px 0 0;
+    position: relative;
+    overflow: hidden;
+  }
+  
+  .arena-miniature {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  
+  .mini-arena-circle {
+    width: 120px;
+    height: 120px;
+    border: 2px solid #333;
+    border-radius: 50%;
+    background-color: #fff;
+    position: absolute;
+  }
+  
+  .mini-blobs, .mini-food {
+    position: absolute;
+    width: 120px;
+    height: 120px;
+  }
+  
+  .mini-blob {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background-color: #3498db;
+    animation: float 3s ease-in-out infinite;
+  }
+  
+  .mini-food-item {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background-color: #2ecc71;
+  }
+  
+  @keyframes float {
+    0%, 100% { transform: translate(0, 0); }
+    50% { transform: translate(5px, 5px); }
+  }
+  
+  .arena-info-section {
+    padding: 10px 0 0 0;
+  }
+  
+  .arena-card {
+    background-color: white;
+    border-radius: 6px;
+    padding: 15px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border: 2px solid transparent;
+  }
+  
+  .arena-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  }
+  
+  .arena-card.selected {
+    border-color: #3498db;
+    background-color: #ebf5fb;
+  }
+  
+  .arena-card h3 {
+    margin-top: 0;
+    margin-bottom: 10px;
+    color: #2c3e50;
+  }
+  
+  .arena-stats {
+    display: flex;
+    justify-content: space-between;
+  }
+  
+  .stat {
+    display: flex;
+    flex-direction: column;
+  }
+  
+  .stat-label {
+    font-size: 12px;
+    color: #7f8c8d;
+  }
+  
+  .stat-value {
+    font-size: 16px;
+    font-weight: bold;
+    color: #2c3e50;
+  }
+  
+  .join-button {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    background-color: #3498db;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s;
+  }
+  
+  .join-button:hover {
+    background-color: #2980b9;
+  }
+  
+  .join-button[disabled] {
+    background-color: #bdc3c7;
+    cursor: not-allowed;
+  }
+  
+  .arena-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+    width: 100%;
+  }
+  
+  .arena-header h2 {
+    margin: 0;
+    color: #2c3e50;
+  }
+  
+  .leave-button {
+    padding: 8px 16px;
+    background-color: #e74c3c;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.2s;
+  }
+  
+  .leave-button:hover {
+    background-color: #c0392b;
+  }
+  
   .game-layout {
     display: flex;
     gap: 20px;

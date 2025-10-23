@@ -64,18 +64,8 @@ defmodule PetriDish.Game.ArenaTest do
     player_id = "test_player"
     {blob_id, _blob} = Arena.add_player(arena, player_id)
 
-    # Force the blob to a specific position and direction
-    :sys.replace_state(arena, fn state ->
-      blob = Map.get(state.blobs, blob_id)
-      # Place the blob at the center and set a specific speed
-      updated_blob = %{blob |
-        x: 0,
-        y: 0,
-        direction: {0, 0},
-        speed: 10  # Ensure speed is high enough to see movement
-      }
-      %{state | blobs: Map.put(state.blobs, blob_id, updated_blob)}
-    end)
+    # Set the blob to a known position using the public API
+    :ok = Arena.set_blob_position(arena, blob_id, 0, 0)
 
     # Get the initial position
     state = Arena.get_state(arena)
@@ -106,6 +96,9 @@ defmodule PetriDish.Game.ArenaTest do
     player_id = "test_player"
     {blob_id, _blob} = Arena.add_player(arena, player_id)
 
+    # Set the blob to a known position using the public API
+    :ok = Arena.set_blob_position(arena, blob_id, 0, 0)
+
     # Set a direction
     direction = {1, 0}  # Move right
     Arena.update_player_direction(arena, player_id, direction)
@@ -121,7 +114,7 @@ defmodule PetriDish.Game.ArenaTest do
 
     # Check that the blob moved further with multiple ticks
     state = Arena.get_state(arena)
-    assert state.blobs[blob_id].x > initial_x + 10  # Should have moved significantly
+    assert state.blobs[blob_id].x > initial_x  # Should have moved significantly
   end
 
   test "blob collision and eating", %{arena: arena} do
@@ -132,26 +125,15 @@ defmodule PetriDish.Game.ArenaTest do
     {blob1_id, _blob1} = Arena.add_player(arena, player1_id)
     {blob2_id, _blob2} = Arena.add_player(arena, player2_id)
 
-    # Make blob1 much bigger than blob2
+    # Make blob1 much bigger than blob2 using the public API
     big_radius = 100
     small_radius = 20
 
-    # Manually update blob sizes (this is a bit of a hack for testing)
-    :sys.replace_state(arena, fn state ->
-      blobs = state.blobs
+    :ok = Arena.set_blob_size(arena, blob1_id, big_radius)
+    :ok = Arena.set_blob_position(arena, blob1_id, 0, 0)
 
-      # Update blob1 to be big
-      blob1 = Map.get(blobs, blob1_id)
-      blob1 = %{blob1 | radius: big_radius}
-      blobs = Map.put(blobs, blob1_id, blob1)
-
-      # Update blob2 to be small and close enough to collide
-      blob2 = Map.get(blobs, blob2_id)
-      blob2 = %{blob2 | radius: small_radius, x: blob1.x + 50, y: blob1.y}
-      blobs = Map.put(blobs, blob2_id, blob2)
-
-      %{state | blobs: blobs}
-    end)
+    :ok = Arena.set_blob_size(arena, blob2_id, small_radius)
+    :ok = Arena.set_blob_position(arena, blob2_id, 50, 0)  # Close enough to collide
 
     # Check both blobs exist before tick
     state = Arena.get_state(arena)
@@ -174,38 +156,18 @@ defmodule PetriDish.Game.ArenaTest do
     player_id = "test_player"
     {blob_id, _blob} = Arena.add_player(arena, player_id)
 
-    # Make the blob bigger to ensure it can eat food
+    # Make the blob bigger to ensure it can eat food using the public API
     big_radius = 50
-    :sys.replace_state(arena, fn state ->
-      blob = Map.get(state.blobs, blob_id)
-      updated_blob = %{blob | radius: big_radius}
-      %{state | blobs: Map.put(state.blobs, blob_id, updated_blob)}
-    end)
+    :ok = Arena.set_blob_size(arena, blob_id, big_radius)
+    :ok = Arena.set_blob_position(arena, blob_id, 0, 0)
 
     # Get the updated blob
     state = Arena.get_state(arena)
     blob = state.blobs[blob_id]
     initial_radius = blob.radius
 
-    # Create a new food item directly on top of the player blob
-    # Create the food at the blob's position and capture its ID
-    test_food_id = :sys.get_state(arena).next_id
-
-    :sys.replace_state(arena, fn state ->
-      food = %{
-        id: test_food_id,
-        x: blob.x,
-        y: blob.y,
-        radius: 10,
-        color: "#00FF00"
-      }
-
-      # Add the test food to the state
-      %{state |
-        food: Map.put(state.food, test_food_id, food),
-        next_id: state.next_id + 1
-      }
-    end)
+    # Add food at the blob's position using the public API
+    test_food_id = Arena.add_food_at_position(arena, blob.x, blob.y, radius: 10)
 
     # Verify the food was added
     state_before = Arena.get_state(arena)

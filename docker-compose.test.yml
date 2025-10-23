@@ -1,0 +1,57 @@
+services:
+  app:
+    image: elixir:1.14
+    container_name: petri-test-app
+    working_dir: /app/petri_dish
+    volumes:
+      - ./petri_dish:/app/petri_dish
+    ports:
+      - "14000:4000"  # Different port to avoid conflicts
+    environment:
+      - MIX_ENV=test
+      - PHX_SERVER=true
+      - SECRET_KEY_BASE=test_secret_key_base_for_testing_only_do_not_use_in_production_12345678901234567890
+    command: >
+      bash -c "
+        mix local.hex --force &&
+        mix local.rebar --force &&
+        mix deps.get &&
+        mix test
+      "
+    networks:
+      - petri_test_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4000/metrics"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: petri-test-prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "19090:9090"  # Different port to avoid conflicts
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+    networks:
+      - petri_test_net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: petri-test-grafana
+    ports:
+      - "13000:3000"  # Different port to avoid conflicts
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ADMIN_USER=admin
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./grafana/dashboards:/var/lib/grafana/dashboards
+    networks:
+      - petri_test_net
+
+networks:
+  petri_test_net:
+    driver: bridge

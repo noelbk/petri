@@ -1,6 +1,37 @@
 # Petri Dish Game ChangeLog
 
-## 2025-10-22 (Latest)
+## 2025-10-23 (Latest)
+
+- Created isolated test environment for reliable testing
+  - Created docker-compose.test.yml with separate containers and ports
+  - Updated Makefile test_all and test_integration targets to use isolated environment
+  - Ensured cleanup happens even when tests fail (using shell exit code capture)
+  - Removed obsolete version attribute from docker-compose files
+  - Fixed MetricsControllerTest to work with multi-arena architecture
+  - All 33 tests now pass with 0 failures
+  - Test environment uses different ports (14000, 13000, 19090) to avoid conflicts
+  - Tests can run simultaneously with development services
+
+- Redesigned home screen with automatic arena joining
+  - Players now automatically join a random arena on page load
+  - Removed arena selection screen in favor of direct gameplay
+  - Added "Leave Arena" button to return to home screen
+  - Home screen displays all running arenas as clickable miniature thumbnails
+  - Clicking an arena thumbnail directly joins that arena
+  - Arena thumbnails show live miniature view with animated blobs and food
+  - Fixed GameLive tests to work with arena-specific element IDs
+  - Updated roadmap with task completion acknowledgment requirement
+
+## 2025-10-22
+
+- Implemented Distributed Actor Architecture
+  - Refactored Arena module to proper GenServer with supervision
+  - Created BlobServer and FoodServer modules for distributed entity management
+  - Implemented ArenaRegistry for arena discovery and metadata
+  - Added arena selection UI in the game LiveView
+  - Updated PubSub to support arena-specific channels
+  - Enhanced application startup to create multiple arenas with different sizes
+  - Improved error handling and process isolation
 
 - Enhanced project documentation and development guidelines
   - Added Docker First Approach guidelines to the roadmap

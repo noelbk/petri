@@ -9,6 +9,7 @@
   * Docker-based workflow aligns with the project's goal of demonstrating distributed capabilities
 
 * **Task Completion Process**
+  * **At the start of every task**: Acknowledge that you understand the completion checklist requirements by stating: "I acknowledge the task completion checklist: run tests, verify docs, update roadmap/changelog"
   * Before claiming a task is complete, do this checklist and display that all items are checked:
     - [ ] Run all tests: make test_all
     - [ ] Verify documents are correct
@@ -50,6 +51,14 @@
 
 ### Testing Improvements (Immediate)
 
+* ✅ **Isolated Test Environment**
+  * [x] Created docker-compose.test.yml for isolated testing
+  * [x] Updated Makefile to use isolated test configuration
+  * [x] Fixed test cleanup to work even when tests fail
+  * [x] Removed obsolete docker-compose version attribute
+  * [x] Fixed MetricsControllerTest for multi-arena architecture
+  * [x] All 33 tests pass with 0 failures
+
 * **Metrics Testing**
   * Add unit tests for telemetry module
   * Add unit tests for metrics controller
@@ -61,6 +70,15 @@
   * Verify metrics visualization
 
 ## Completed Features
+
+* ✅ **Redesigned Home Screen with Automatic Arena Joining**
+  * [x] Players automatically join a random arena on page load
+  * [x] Added "Leave Arena" button to return to home screen
+  * [x] Home screen displays all running arenas as clickable miniature thumbnails
+  * [x] Clicking an arena thumbnail directly joins that arena
+  * [x] Arena thumbnails show live miniature view with animated blobs and food
+  * [x] Fixed GameLive tests to work with arena-specific element IDs
+  * [x] Updated roadmap with task completion acknowledgment requirement
 
 * ✅ **Documentation Structure and Development Guidelines**
   * [x] Add Docker First Approach guidelines to the roadmap

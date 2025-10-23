@@ -50,17 +50,29 @@ test:
 	@echo "Running tests..."
 	@$(DOCKER_RUN) -w /app/$(PROJECT_NAME) $(ELIXIR_IMAGE) bash -c "mix local.hex --force && mix local.rebar --force && mix deps.get && mix test test/petri_dish/game"
 
-test_all: start
+test_all:
+	@echo "Starting isolated test environment..."
+	@docker-compose -f docker-compose.test.yml -p petri_test up -d
+	@echo "Waiting for test services to be ready..."
+	@sleep 10
 	@echo "Running all tests (including LiveView and integration tests)..."
-	@echo "Note: This requires all services to be running for integration tests."
-	@sleep 10  # Give services time to start up
-	@docker run --rm --network=petri_petri_net -v $(PWD):/app -w /app/$(PROJECT_NAME) $(ELIXIR_IMAGE) bash -c "mix local.hex --force && mix local.rebar --force && mix deps.get && mix test"
+	@docker run --rm --network=petri_test_petri_test_net -v $(PWD):/app -w /app/$(PROJECT_NAME) $(ELIXIR_IMAGE) bash -c "mix local.hex --force && mix local.rebar --force && mix deps.get && mix test"; \
+	TEST_EXIT_CODE=$$?; \
+	echo "Cleaning up test environment..."; \
+	docker-compose -f docker-compose.test.yml -p petri_test down; \
+	exit $$TEST_EXIT_CODE
 
-test_integration: start
+test_integration:
+	@echo "Starting isolated test environment..."
+	@docker-compose -f docker-compose.test.yml -p petri_test up -d
+	@echo "Waiting for test services to be ready..."
+	@sleep 10
 	@echo "Running integration tests for Grafana and Prometheus..."
-	@echo "Note: This requires all services to be running. Make sure you've run 'make start' first."
-	@sleep 10  # Give services time to start up
-	@docker run --rm --network=petri_petri_net -v $(PWD):/app -w /app/$(PROJECT_NAME) $(ELIXIR_IMAGE) bash -c "mix local.hex --force && mix local.rebar --force && mix deps.get && mix test --only integration"
+	@docker run --rm --network=petri_test_petri_test_net -v $(PWD):/app -w /app/$(PROJECT_NAME) $(ELIXIR_IMAGE) bash -c "mix local.hex --force && mix local.rebar --force && mix deps.get && mix test --only integration"; \
+	TEST_EXIT_CODE=$$?; \
+	echo "Cleaning up test environment..."; \
+	docker-compose -f docker-compose.test.yml -p petri_test down; \
+	exit $$TEST_EXIT_CODE
 
 demo: start
 	@echo "Opening browser tabs..."

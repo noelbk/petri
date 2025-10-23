@@ -11,4 +11,15 @@ defmodule PetriDish.JasonEncoders do
       |> Jason.Encoder.encode(opts)
     end
   end
+
+  # Implement Jason.Encoder protocol for PIDs
+  # Convert PIDs to strings for JSON encoding
+  defimpl Jason.Encoder, for: PID do
+    def encode(pid, opts) do
+      pid
+      |> :erlang.pid_to_list()
+      |> to_string()
+      |> Jason.Encoder.encode(opts)
+    end
+  end
 end

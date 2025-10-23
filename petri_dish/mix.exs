@@ -47,7 +47,8 @@ defmodule PetriDish.MixProject do
       {:plug_cowboy, "~> 2.5"},
       {:file_system, "~> 0.2"},
       {:httpoison, "~> 1.8", only: [:dev, :test]},
-      {:meck, "~> 0.9", only: :test}
+      {:meck, "~> 0.9", only: :test},
+      {:mock, "~> 0.3.0", only: :test}
     ]
   end
 

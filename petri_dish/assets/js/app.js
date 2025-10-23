@@ -221,16 +221,22 @@ const GameHook = {
     // Calculate the arena boundary in screen coordinates
     const center = this.toScreenCoords(0, 0, viewport);
     
-    // Draw the arena boundary
+    // Draw the arena boundary circle
     this.ctx.beginPath();
     this.ctx.arc(center.x, center.y, arenaRadius, 0, Math.PI * 2);
     this.ctx.strokeStyle = '#333333';
     this.ctx.lineWidth = 3;
     this.ctx.stroke();
     
-    // Draw a grid for reference
+    // Create a clipping path for the arena circle to ensure grid stays inside
+    this.ctx.save();
+    this.ctx.beginPath();
+    this.ctx.arc(center.x, center.y, arenaRadius, 0, Math.PI * 2);
+    this.ctx.clip();
+    
+    // Draw a grid for reference (only inside the arena)
     const gridSize = 100;
-    const gridExtent = arenaRadius + gridSize;
+    const gridExtent = arenaRadius;  // Changed from arenaRadius + gridSize
     
     this.ctx.strokeStyle = '#222222';
     this.ctx.lineWidth = 1;
@@ -282,6 +288,9 @@ const GameHook = {
     this.ctx.beginPath();
     this.ctx.arc(center.x, center.y, 5, 0, Math.PI * 2);
     this.ctx.fill();
+    
+    // Restore the context (remove clipping)
+    this.ctx.restore();
   },
   
   updated() {
